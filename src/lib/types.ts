@@ -86,7 +86,13 @@ export type MatchResult = {
 export type People = Record<string, Player>
 
 /** Resultado com as pessoas já resolvidas, pronto para desenhar. */
-export type ResultItem = Omit<MatchResult, 'a' | 'b'> & { a: Player[]; b: Player[]; group?: GroupSummary }
+export type ResultItem = Omit<MatchResult, 'a' | 'b'> & {
+  a: Player[]
+  b: Player[]
+  group?: GroupSummary
+  started_at?: string
+  scorer?: string | null
+}
 
 /** Quem fez a rodada. E: empatou. */
 export type Trick = Side | 'E'
@@ -228,7 +234,6 @@ export type GroupDashboard = {
   players: PlayerStats[]
   duos: DuoStats[]
   daily: { day: string; matches: number }[]
-  player_daily: { user_id: string; day: string; wins: number; losses: number }[]
   results: MatchResult[]
   people: People
 }
@@ -237,7 +242,8 @@ export type PlayerProfile = {
   player: Player & { created_at: string }
   overall: PlayerStats | null
   groups: { group: GroupSummary; active: boolean; stats: PlayerStats | null }[]
-  partners: { user_id: string; matches: number; wins: number; win_rate: number }[]
+  /** Com quem jogou e contra quem, em cada grupo. As vitórias são do dono do perfil. */
+  others: { group_id: string; user_id: string; together: number; together_wins: number; against: number; against_wins: number }[]
   /** Retrospecto entre quem consulta e o jogador. As vitórias são de quem consulta. */
   versus: { against: { matches: number; wins: number }; together: { matches: number; wins: number } } | null
   results: MatchResult[]

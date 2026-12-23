@@ -60,46 +60,39 @@ export const getLiveMatches = cache(async (): Promise<LiveMatch[]> => {
 
 export type ResultsPage = { items: ResultItem[]; total: number }
 
-export async function getResults({
-  groupId,
-  player,
-  limit,
-  offset = 0,
-}: {
-  groupId?: string
-  player?: string
-  limit: number
-  offset?: number
-}): Promise<ResultsPage> {
+/** Partidas encerradas, da mais nova para a mais antiga. */
+export async function getResults({ groupId, player, limit }: { groupId?: string; player?: string; limit: number }): Promise<ResultsPage> {
   const supabase = await createClient()
   let query = supabase
     .from('matches')
     .select(
-      `id, group_id, number, name, finished_at, score_a, score_b, winner,
-       groups!inner(id, slug, name, avatar_path),
+      `id, group_id, number, name, started_at, finished_at, score_a, score_b, winner,
+       groups!inner(id, slug, name, avatar_path), marker:profiles!scorer_id(display_name),
        match_players(seat, side, profiles(${PLAYER}))${player ? ', participou:match_players!inner(user_id)' : ''}`,
       { count: 'exact' },
     )
     .eq('status', 'finished')
     .order('finished_at', { ascending: false })
-    .range(offset, offset + limit - 1)
+    .limit(limit)
   if (groupId) query = query.eq('group_id', groupId)
   if (player) query = query.eq('participou.user_id', player)
 
   const { data, error, count } = await query
   if (error) throw error
 
-  const rows = data as unknown as (Omit<ResultItem, 'a' | 'b' | 'group'> & {
+  const rows = data as unknown as (Omit<ResultItem, 'a' | 'b' | 'group' | 'scorer'> & {
     groups: ResultItem['group']
+    marker: Pick<Player, 'display_name'> | null
     match_players: { seat: number; side: Side; profiles: Player }[]
   })[]
   return {
     total: count ?? 0,
-    items: rows.map(({ groups, match_players, ...match }) => {
+    items: rows.map(({ groups, marker, match_players, ...match }) => {
       const seated = match_players.sort((a, b) => a.seat - b.seat)
       return {
         ...match,
         group: groups,
+        scorer: marker?.display_name ?? null,
         a: seated.filter(({ side }) => side === 'A').map(({ profiles }) => profiles),
         b: seated.filter(({ side }) => side === 'B').map(({ profiles }) => profiles),
       }

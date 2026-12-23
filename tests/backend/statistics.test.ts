@@ -117,11 +117,6 @@ describe('dashboard do grupo', () => {
       { day: '2026-03-08', matches: 1 },
       { day: '2026-03-15', matches: 1 },
     ])
-    expect(data.player_daily.filter((row: Json) => row.user_id === ana.id)).toEqual([
-      { user_id: ana.id, day: '2026-03-01', wins: 2, losses: 0 },
-      { user_id: ana.id, day: '2026-03-08', wins: 0, losses: 1 },
-      { user_id: ana.id, day: '2026-03-15', wins: 0, losses: 1 },
-    ])
   })
 
   it('filtra por período, jogador, dupla e número de partidas', async () => {
@@ -162,7 +157,11 @@ describe('perfil do jogador', () => {
     expect(profile.overall).toMatchObject({ matches: 5, wins: 3, losses: 2, win_rate: 60 })
     const byGroup = Object.fromEntries(profile.groups.map((row: Json) => [row.group.id, row.stats.matches]))
     expect(byGroup).toEqual({ [group.id]: 4, [other.id]: 1 })
-    expect(profile.partners[0]).toMatchObject({ user_id: bia.id, matches: 3, wins: 2 })
+    // Com a Bia: três como dupla, duas vencidas; e duas contra, com uma para cada lado.
+    const withBia = profile.others.filter((row: Json) => row.user_id === bia.id)
+    const total = (key: string) => withBia.reduce((sum: number, row: Json) => sum + row[key], 0)
+    expect(['together', 'together_wins', 'against', 'against_wins'].map(total)).toEqual([3, 2, 2, 1])
+    expect(new Set(profile.others.map((row: Json) => row.group_id))).toEqual(new Set([group.id, other.id]))
     expect(profile.results).toHaveLength(5)
   })
 
@@ -182,6 +181,6 @@ describe('perfil do jogador', () => {
   it('sem partidas, vem sem números inventados', async () => {
     const [novo] = await newPlayers(1)
     const profile = await call(novo.client, 'player_profile', { p_tag: novo.login })
-    expect(profile).toMatchObject({ overall: null, groups: [], partners: [], results: [] })
+    expect(profile).toMatchObject({ overall: null, groups: [], others: [], results: [] })
   })
 })

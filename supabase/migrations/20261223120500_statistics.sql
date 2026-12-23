@@ -302,14 +302,6 @@ begin
         select (m.finished_at at time zone v_tz)::date as day, count(*) as matches
         from public.matches m where m.id = any (v_ids) group by 1
       ) d),
-    'player_daily', (
-      select coalesce(jsonb_agg(jsonb_build_object(
-        'user_id', d.user_id, 'day', d.day, 'wins', d.wins, 'losses', d.losses) order by d.day, d.user_id), '[]'::jsonb)
-      from (
-        select r.user_id, (r.finished_at at time zone v_tz)::date as day,
-          count(*) filter (where r.won) as wins, count(*) filter (where not r.won) as losses
-        from public.player_match_results r where r.match_id = any (v_ids) group by 1, 2
-      ) d),
     'results', private.match_results(v_ids, 300),
     'people', private.people_json(array(
       select user_id from public.group_members where group_id = p_group_id))
@@ -365,17 +357,19 @@ begin
       where gm.user_id = v_player.id
         and gm.group_id in (select private.my_group_ids())
         and (gm.left_at is null or s.matches is not null)),
-    'partners', (
-      select coalesce(jsonb_agg(jsonb_build_object(
-        'user_id', x.partner_id, 'matches', x.matches, 'wins', x.wins,
-        'win_rate', round(100.0 * x.wins / x.matches, 1)) order by x.wins desc, x.matches), '[]'::jsonb)
+    -- Com quem jogou e contra quem, grupo a grupo. As vitórias são do dono do perfil.
+    'others', (
+      select coalesce(jsonb_agg(to_jsonb(x)), '[]'::jsonb)
       from (
-        select partner.user_id as partner_id, count(*) as matches, count(*) filter (where mine.won) as wins
+        select mine.group_id, other.user_id,
+          count(*) filter (where other.side = mine.side)::integer as together,
+          count(*) filter (where other.side = mine.side and mine.won)::integer as together_wins,
+          count(*) filter (where other.side <> mine.side)::integer as against,
+          count(*) filter (where other.side <> mine.side and mine.won)::integer as against_wins
         from public.player_match_results mine
-        join public.player_match_results partner
-          on partner.match_id = mine.match_id and partner.side = mine.side and partner.user_id <> mine.user_id
+        join public.player_match_results other on other.match_id = mine.match_id and other.user_id <> mine.user_id
         where mine.user_id = v_player.id and mine.match_id = any (v_ids)
-        group by partner.user_id
+        group by mine.group_id, other.user_id
       ) x),
     -- O retrospecto entre quem consulta e o jogador, como rivais e como dupla.
     'versus', case when v_player.id <> auth.uid() then (

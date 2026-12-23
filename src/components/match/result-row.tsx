@@ -1,20 +1,25 @@
 import { TrophyIcon } from '@phosphor-icons/react/dist/ssr'
 import Link from 'next/link'
+import type { ReactNode } from 'react'
 import { AvatarStack } from '@/components/ui/avatar'
 import { cn } from '@/lib/cn'
 import { duoNames, formatWhen } from '@/lib/format'
 import type { ResultItem } from '@/lib/types'
 
-/** Resultado em duas linhas, como em tabela de campeonato: quem ganhou em destaque. */
-export function ResultRow({ result, now, showGroup = false, highlight }: { result: ResultItem; now: number; showGroup?: boolean; highlight?: string }) {
+/**
+ * Resultado em duas linhas, como em tabela de campeonato: quem ganhou em destaque. No
+ * celular, a data vai em cima e os nomes ficam com a largura toda.
+ */
+export function ResultRow({ result, highlight, children }: { result: ResultItem; highlight?: string; children: ReactNode }) {
   const rows = [
     { side: 'A', players: result.a, score: result.score_a },
     { side: 'B', players: result.b, score: result.score_b },
   ] as const
   return (
     <li>
-      <Link href={`/partida/${result.id}`} className="flex items-stretch gap-4 rounded-2xl px-3 py-3 transition-colors hover:bg-ivory/5">
-        <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <Link href={`/partida/${result.id}`} className="flex flex-col gap-2 rounded-2xl px-3 py-3.5 transition-colors hover:bg-ivory/5 sm:flex-row-reverse sm:items-stretch sm:gap-5 sm:py-3">
+        <div className="flex flex-wrap gap-x-3 text-[0.9rem] leading-snug text-fog sm:w-42 sm:shrink-0 sm:flex-col sm:flex-nowrap sm:justify-center sm:border-l sm:border-ivory/12 sm:pl-5">{children}</div>
+        <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
           {rows.map(({ side, players, score }) => {
             const won = result.winner === side
             return (
@@ -30,10 +35,6 @@ export function ResultRow({ result, now, showGroup = false, highlight }: { resul
             )
           })}
         </div>
-        <div className="flex w-22 shrink-0 flex-col justify-center border-l border-ivory/12 pl-4 text-sm leading-snug text-fog">
-          <span>{formatWhen(result.finished_at, now)}</span>
-          {showGroup && result.group && <span className="truncate text-fog-dim">{result.group.name}</span>}
-        </div>
       </Link>
     </li>
   )
@@ -43,7 +44,10 @@ export function ResultList({ results, now, showGroup, highlight }: { results: Re
   return (
     <ul className="-mx-3 divide-y divide-ivory/8">
       {results.map((result) => (
-        <ResultRow key={result.id} result={result} now={now} showGroup={showGroup} highlight={highlight} />
+        <ResultRow key={result.id} result={result} highlight={highlight}>
+          <span className="first-letter:uppercase">{formatWhen(result.finished_at, now)}</span>
+          {showGroup && result.group && <span className="min-w-0 truncate text-fog-dim">{result.group.name}</span>}
+        </ResultRow>
       ))}
     </ul>
   )

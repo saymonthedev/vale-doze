@@ -1,7 +1,7 @@
 import 'server-only'
 import { cache } from 'react'
 import { createClient } from '@/lib/supabase/server'
-import type { GroupDashboard, MatchResult, People, PlayerProfile, ResultItem } from '@/lib/types'
+import type { GroupDashboard, PlayerProfile } from '@/lib/types'
 
 export const getProfile = cache(async (tag: string): Promise<PlayerProfile | null> => {
   const supabase = await createClient()
@@ -24,13 +24,4 @@ export async function getDashboard(groupId: string, { from, to, player, duo, las
   })
   if (error) throw error
   return data as unknown as GroupDashboard | null
-}
-
-/** Troca os ids das duplas pelas pessoas, no formato que as listas desenham. */
-export function withPeople(results: MatchResult[], people: People): ResultItem[] {
-  return results.map((result) => ({
-    ...result,
-    a: result.a.map((id) => people[id]).filter(Boolean),
-    b: result.b.map((id) => people[id]).filter(Boolean),
-  }))
 }
