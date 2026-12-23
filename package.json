@@ -1,0 +1,51 @@
+{
+  "name": "vale-doze",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Marcador de Truco Paulista com grupos, placar em tempo real e estatísticas.",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint",
+    "typecheck": "next typegen && tsc --noEmit",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "db:start": "npx supabase@3.8.0 start",
+    "db:reset": "npx supabase@3.8.0 db reset",
+    "db:types": "npx supabase@3.8.0 gen types typescript --local --schema public > src/lib/supabase/database.types.ts"
+  },
+  "dependencies": {
+    "@base-ui/react": "1.10.0",
+    "@phosphor-icons/react": "2.1.10",
+    "@supabase/ssr": "0.12.7",
+    "@supabase/supabase-js": "2.121.0",
+    "clsx": "2.1.1",
+    "d3-scale": "4.0.3",
+    "d3-shape": "3.2.1",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "sonner": "2.0.8",
+    "tailwind-merge": "3.7.3",
+    "uqr": "0.1.3"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0",
+    "@tailwindcss/turbopack": "4.3.5",
+    "@types/d3-scale": "^4",
+    "@types/d3-shape": "^3",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "postgres": "^3",
+    "tailwindcss": "4.3.5",
+    "typescript": "^5",
+    "vitest": "5.1.2"
+  }
+}
