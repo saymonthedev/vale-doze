@@ -324,6 +324,12 @@ isOneToOne: false
 "delete_group":
 { Args: { "p_group_id": string,"p_name": string }; Returns: undefined
                            },
+"erase_history":
+{ Args: { "p_group_id": string,"p_name": string }; Returns: number
+                           },
+"erase_matches":
+{ Args: { "p_group_id": string,"p_match_ids": (string)[] }; Returns: number
+                           },
 "get_invite":
 { Args: { "p_code": string }; Returns: Json
                            },
@@ -370,7 +376,7 @@ isOneToOne: false
 { Args: { "p_tag": string }; Returns: boolean
                            },
 "update_group":
-{ Args: { "p_avatar_path": string,"p_group_id": string,"p_members_can_create_matches": boolean,"p_name": string }; Returns: undefined
+{ Args: { "p_avatar_path": string,"p_group_id": string,"p_members_can_create_matches"?: boolean,"p_name": string }; Returns: undefined
                            },
 "update_profile":
 { Args: { "p_avatar": Json,"p_display_name": string,"p_tag": string }; Returns: Json

@@ -1,4 +1,4 @@
-import { call } from '../backend/helpers'
+import { Table, call } from '../backend/helpers'
 import { expect, expectScore, groupOf, newHand, scoreButton, startMatch, test } from './support'
 
 test('quem cria marca, e os outros assistem ao vivo sem poder mexer', async ({ phone }) => {
@@ -230,6 +230,23 @@ test('ponto marcado enquanto a página ainda abre não se perde', async ({ phone
   await expect(card.getByLabel('Zeca e Tião: 0')).toBeVisible()
   release()
   await expect(card.getByLabel('Zeca e Tião: 1')).toBeVisible()
+})
+
+test('rede que bloqueia o tempo real: os placares do grupo andam assim mesmo', async ({ phone }) => {
+  const { players, group } = await groupOf(5, 'Rede da Firma')
+  const watching = await phone(players[4], '/perfil')
+  await watching.routeWebSocket(/\/realtime\//, (socket) => socket.close())
+  await watching.goto(`/grupos/${group.slug}`)
+  await expect(watching.getByText('Ninguém jogando agora')).toBeVisible()
+
+  const table = await Table.open(group, players.slice(0, 4), { name: 'Mesa um' })
+  const card = watching.getByRole('link', { name: /Mesa um/ })
+  await expect(card.getByLabel('Zeca e Tião: 0')).toBeVisible({ timeout: 15_000 })
+  // Mais de um ponto, para passar das conferências que toda tela faz logo que abre.
+  for (const points of [1, 2]) {
+    await table.act('win_hand', 'A')
+    await expect(card.getByLabel(`Zeca e Tião: ${points}`)).toBeVisible({ timeout: 15_000 })
+  }
 })
 
 test('sem internet continua marcando, e o placar segue quando ela volta', async ({ phone }) => {

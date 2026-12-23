@@ -9,7 +9,7 @@ function patientFetch(input: RequestInfo | URL, init?: RequestInit) {
   return fetch(input, { ...init, signal: AbortSignal.timeout(upload ? UPLOAD_PATIENCE_MS : PATIENCE_MS) })
 }
 
-/** Opções de todo cliente do Supabase: nenhum pedido fica sem hora para acabar. */
+/** Opções dos clientes do Supabase no navegador: nenhum pedido fica sem hora para acabar. */
 export const PATIENT = {
   // Nas consultas, o limite é o da própria biblioteca, que assim sabe que foi desistência e não insiste.
   db: { timeout: PATIENCE_MS },

@@ -153,7 +153,6 @@ describe('líder do grupo', () => {
     p_group_id: group.id,
     p_name: 'Nome trocado',
     p_avatar_path: null,
-    p_members_can_create_matches: false,
   })
 
   it('só o líder mexe nas configurações: nem admin, nem quem é de fora', async () => {
@@ -178,8 +177,8 @@ describe('líder do grupo', () => {
     )
 
     await call(leader.client, 'update_group', settings(group))
-    const { data } = await member.client.from('groups').select('name, members_can_create_matches').eq('id', group.id).single()
-    expect(data).toEqual({ name: 'Nome trocado', members_can_create_matches: false })
+    const { data } = await member.client.from('groups').select('name').eq('id', group.id).single()
+    expect(data).toEqual({ name: 'Nome trocado' })
 
     // As configurações acompanham a liderança.
     await call(leader.client, 'set_member_role', { p_group_id: group.id, p_user_id: member.id, p_role: 'owner' })
@@ -294,7 +293,6 @@ describe('foto do grupo', () => {
         p_group_id: group.id,
         p_name: 'Novo nome',
         p_avatar_path: avatarPath,
-        p_members_can_create_matches: true,
       })
     await update(path)
     await refusal(update('groups/outro/capa.webp'))

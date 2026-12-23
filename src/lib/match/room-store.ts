@@ -18,7 +18,7 @@ export type RoomState = {
   pending: number
   undoing: boolean
   offline: boolean
-  /** A pessoa saiu do grupo com a sala aberta. */
+  /** Com a sala aberta, a partida foi apagada ou a pessoa saiu do grupo. */
   gone: boolean
 }
 

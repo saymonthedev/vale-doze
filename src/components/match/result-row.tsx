@@ -1,10 +1,10 @@
 import { TrophyIcon } from '@phosphor-icons/react/dist/ssr'
-import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { AvatarStack } from '@/components/ui/avatar'
 import { cn } from '@/lib/cn'
 import { duoNames, formatWhen } from '@/lib/format'
 import type { ResultItem } from '@/lib/types'
+import { ResultTarget } from './erase-mode'
 
 /**
  * Resultado em duas linhas, como em tabela de campeonato: quem ganhou em destaque. No
@@ -17,7 +17,7 @@ export function ResultRow({ result, highlight, children }: { result: ResultItem;
   ] as const
   return (
     <li>
-      <Link href={`/partida/${result.id}`} className="flex flex-col gap-2 rounded-2xl px-3 py-3.5 transition-colors hover:bg-ivory/5 sm:flex-row-reverse sm:items-stretch sm:gap-5 sm:py-3">
+      <ResultTarget id={result.id}>
         <div className="flex flex-wrap gap-x-3 text-[0.9rem] leading-snug text-fog sm:w-42 sm:shrink-0 sm:flex-col sm:flex-nowrap sm:justify-center sm:border-l sm:border-ivory/12 sm:pl-5">{children}</div>
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-1.5">
           {rows.map(({ side, players, score }) => {
@@ -35,7 +35,7 @@ export function ResultRow({ result, highlight, children }: { result: ResultItem;
             )
           })}
         </div>
-      </Link>
+      </ResultTarget>
     </li>
   )
 }

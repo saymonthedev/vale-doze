@@ -59,6 +59,39 @@
   --animate-frente: frente 380ms var(--ease-carta) 420ms both;
   --animate-carimbo: carimbo 360ms var(--ease-ficha) both;
   --animate-cair: cair linear infinite both;
+  --animate-corte-a: corte-a 230ms ease-in-out 2 both;
+  --animate-corte-b: corte-b 230ms ease-in-out 2 both;
+  --animate-dada: dada 280ms var(--ease-carta) both;
+  --animate-vira: vira 300ms ease-in-out both;
+
+  /* O sorteio das duplas: o monte embaralha, cada pessoa recebe uma carta e ela vira. */
+  @keyframes corte-a {
+    50% {
+      transform: translateX(-56%) rotate(-9deg);
+    }
+  }
+  @keyframes corte-b {
+    50% {
+      transform: translateX(56%) rotate(9deg);
+    }
+  }
+  @keyframes dada {
+    from {
+      opacity: 0;
+      transform: translate(var(--monte-x), var(--monte-y)) rotate(-120deg) scale(0.85);
+    }
+    20% {
+      opacity: 1;
+    }
+  }
+  @keyframes vira {
+    from {
+      transform: rotateY(180deg);
+    }
+    50% {
+      transform: rotateY(90deg) scale(1.14);
+    }
+  }
 
   @keyframes carimbo {
     from {
@@ -221,22 +254,19 @@
     overscroll-behavior-y: none;
   }
 
-  /* Luz do teto sobre a mesa e o grão do feltro. */
-  body::before,
-  body::after {
+  /*
+    Luz do teto sobre a mesa. Fica parada enquanto a página rola, então precisa ser leve: sem
+    mistura de cores nem filtro, que o celular refaria a cada quadro. A altura é a da tela sem
+    a barra do navegador, para a luz não pular quando a barra some.
+  */
+  body::before {
     content: '';
     position: fixed;
-    inset: 0;
+    inset: 0 0 auto;
+    height: 100lvh;
     z-index: -1;
     pointer-events: none;
-  }
-  body::before {
     background: radial-gradient(110% 62% at 50% -8%, #1b5442 0%, rgb(27 84 66 / 0) 72%);
-  }
-  body::after {
-    opacity: 0.16;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .72 0 0 0 0 .62 0 0 0 .55 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23f)'/%3E%3C/svg%3E");
-    mix-blend-mode: overlay;
   }
 
   h1,

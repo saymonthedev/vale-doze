@@ -5,7 +5,7 @@ import { SuitIcon } from '@/components/brand/suit'
 import { GroupAvatar } from '@/components/ui/avatar'
 import { resolveAvatar, type Suit } from '@/lib/avatar/options'
 import { cn } from '@/lib/cn'
-import type { PlayerCard, Tier } from '@/lib/stats/card'
+import { tierLabel, type PlayerCard, type Tier } from '@/lib/stats/card'
 import type { GroupSummary, Player } from '@/lib/types'
 
 // Escudo com cabeça de carta: o topo sobe no meio, a base fecha em ponta.
@@ -18,12 +18,15 @@ type Finish = { light: string; base: string; dark: string; ink: string; soft: st
 
 // Os metais seguem a força das manilhas: ouros, espadas, copas e, no topo, o zap de paus.
 const FINISHES: Record<Tier, Finish> = {
-  cafe: { light: '#f0e0c8', base: '#dcc19c', dark: '#bd9a6e', ink: '#3b2616', soft: '#6b4d33', line: '#8d6a45', suit: null },
-  picafumo: { light: '#e9b48b', base: '#c7855a', dark: '#93583a', ink: '#2d1509', soft: '#5b301a', line: '#6f3e22', suit: 'ouros' },
-  espadilha: { light: '#eef2f2', base: '#c3cccd', dark: '#8f9c9f', ink: '#18211f', soft: '#46545a', line: '#66757a', suit: 'espadas' },
-  copas: { light: '#ffeaa6', base: '#edc654', dark: '#bd8d1f', ink: '#2e2105', soft: '#654a0c', line: '#8a6812', suit: 'copas' },
+  cafe: { light: '#f0e0c8', base: '#dcc19c', dark: '#bd9a6e', ink: '#3b2616', soft: '#5f422a', line: '#8d6a45', suit: null },
+  picafumo: { light: '#e9b48b', base: '#cb8a5f', dark: '#9d6142', ink: '#2d1509', soft: '#3f1e0d', line: '#6f3e22', suit: 'ouros' },
+  espadilha: { light: '#eef2f2', base: '#c3cccd', dark: '#8f9c9f', ink: '#18211f', soft: '#3e4b51', line: '#66757a', suit: 'espadas' },
+  copas: { light: '#ffeaa6', base: '#edc654', dark: '#bd8d1f', ink: '#2e2105', soft: '#5c430a', line: '#8a6812', suit: 'copas' },
   zap: { light: '#2b3a33', base: '#141c19', dark: '#070b0a', ink: '#ffdf7e', soft: '#c9ad5c', line: '#f4c531', suit: 'paus' },
 }
+
+/** Milhares ("1.288", "10.204") encolhem para caber na coluna dos números. */
+const NUMBER_SIZE: Record<number, number> = { 5: 7.1, 6: 5.9, 7: 5 }
 
 export function Cartinha({
   player,
@@ -32,16 +35,14 @@ export function Cartinha({
   className,
 }: {
   player: Player
-  /** Nulo: ainda sem partida encerrada. */
-  card: PlayerCard | null
+  card: PlayerCard
   group?: GroupSummary | null
   className?: string
 }) {
   const id = useId()
-  const tier = card?.tier ?? 'cafe'
+  const { tier, winRate } = card
   const finish = FINISHES[tier]
   const avatar = resolveAvatar(player.avatar, player.id)
-  const front = card?.front ?? ['ATA', 'DEF', 'FRI', 'ROD', 'PAR', 'EMB'].map((short) => ({ short, value: null }))
   const suit = finish.suit ?? (avatar.naipe as Suit)
   // Nome comprido diminui para caber inteiro.
   const nameSize = Math.min(11.6, 174 / [...player.display_name].length)
@@ -59,13 +60,13 @@ export function Cartinha({
 
       <div className="absolute inset-0 overflow-hidden" style={{ clipPath: `url(#${id}-c)`, background: finish.base }}>
         <Rays finish={finish} />
-        <SuitIcon suit={suit} className="absolute top-[7%] right-[4%] w-[66%] opacity-[.16]" />
+        <SuitIcon suit={suit} className="absolute top-[7%] right-[2.1%] w-[66%] opacity-[.16]" />
         {/* Luz que acompanha o ponteiro. Sem ponteiro, fica parada no canto. */}
         <span
           className="absolute inset-0"
           style={{ background: 'radial-gradient(60% 42% at var(--luz-x, 24%) var(--luz-y, 10%), rgb(255 255 255 / .42), rgb(255 255 255 / 0) 100%)' }}
         />
-        <Truqueiro avatar={avatar} id={`${id}-a`} background={false} className="absolute top-[6.8%] right-[4.5%] w-[66%] max-w-none" />
+        <Truqueiro avatar={avatar} id={`${id}-a`} background={false} className="absolute top-[6.8%] right-[2.6%] w-[66%] max-w-none" />
         <span className="absolute inset-x-0 top-[52.4%] bottom-0" style={{ background: finish.base }} />
         <span className="absolute inset-x-0 top-[52.4%] bottom-0" style={{ background: `linear-gradient(to bottom, ${finish.light}66, ${finish.dark}66)` }} />
         {tier === 'zap' && (
@@ -80,13 +81,27 @@ export function Cartinha({
         <path d="M60 268H240M150 278V364" stroke={finish.line} strokeWidth="1.4" opacity=".55" />
       </svg>
 
-      <div className="absolute top-[12.6%] left-[9.5%] flex w-[21%] flex-col items-center">
-        <span className="type-display text-[24cqw] leading-[.76] tabular">{card?.overall ?? '?'}</span>
-        <SuitIcon suit={suit} className={cn('mt-[4.5cqw] size-[9.5cqw]', (suit === 'copas' || suit === 'ouros') && tier !== 'picafumo' && 'text-copas')} />
+      <div className="absolute top-[12.4%] left-[8%] flex w-[27%] flex-col items-center">
+        {winRate === null ? (
+          <span className="type-display text-[20.6cqw] leading-[.76]" aria-hidden="true">
+            ?
+          </span>
+        ) : (
+          <>
+            <span className="flex type-display leading-[.76] tabular" style={{ fontSize: winRate === 100 ? '15.4cqw' : '20.6cqw' }}>
+              {winRate}
+              <span className="ml-[.5cqw] text-[7.4cqw] leading-[.8]">%</span>
+            </span>
+            <span className="mt-[2.4cqw] text-[5cqw] leading-none font-medium whitespace-nowrap" style={{ color: finish.soft, fontStretch: '80%' }}>
+              de vitórias
+            </span>
+          </>
+        )}
+        <SuitIcon suit={suit} className={cn('mt-[3cqw] size-[8.6cqw]', (suit === 'copas' || suit === 'ouros') && tier !== 'picafumo' && 'text-copas')} />
         {group && (
           <>
-            <span className="mt-[3.4cqw] mb-[3cqw] h-px w-[13cqw] opacity-50" style={{ background: finish.ink }} />
-            <GroupAvatar group={group} className="size-[12cqw]" />
+            <span className="mt-[2.6cqw] mb-[2.4cqw] h-px w-[13cqw] opacity-50" style={{ background: finish.ink }} />
+            <GroupAvatar group={group} className="size-[11cqw]" />
           </>
         )}
       </div>
@@ -97,19 +112,26 @@ export function Cartinha({
         </span>
       </p>
 
-      <dl className="absolute inset-x-[13%] top-[64.4%] grid grid-flow-col grid-cols-2 grid-rows-3 gap-x-[8%] gap-y-[1.1cqw]">
-        {front.map((attribute) => (
-          <div key={attribute.short} className="flex items-baseline justify-center gap-[2.2cqw]">
-            <dd className="w-[11cqw] text-right type-display text-[9.3cqw] leading-none tabular">{attribute.value ?? '–'}</dd>
-            <dt className="w-[14cqw] text-[6.6cqw] leading-none font-medium tracking-[.02em]" style={{ color: finish.soft, fontStretch: '80%' }}>
-              {'label' in attribute ? <abbr title={attribute.label} className="no-underline">{attribute.short}</abbr> : attribute.short}
+      <dl className="absolute inset-x-[8%] top-[64.4%] grid grid-flow-col grid-cols-2 grid-rows-[repeat(3,9.3cqw)] items-baseline gap-x-[4%] gap-y-[1.1cqw]">
+        {card.stats.map(({ value, label, spoken }) => (
+          <div
+            key={spoken}
+            // O caractere invisível segura a linha de base quando os dois números da linha encolhem.
+            className="flex items-baseline justify-center gap-[1.8cqw] before:-mr-[1.8cqw] before:w-0 before:type-display before:text-[9.3cqw] before:leading-none before:content-['\200b']"
+          >
+            <dd className="w-[14.5cqw] shrink-0 text-right type-display leading-none tabular" style={{ fontSize: `${NUMBER_SIZE[value.length] ?? 9.3}cqw` }}>
+              {value}
+            </dd>
+            <dt className="w-[21cqw] text-[5.7cqw] leading-none font-medium [word-spacing:.12em] whitespace-nowrap" style={{ color: finish.soft, fontStretch: '80%' }}>
+              <span aria-hidden={spoken !== label}>{label}</span>
+              {spoken !== label && <span className="sr-only">{spoken}</span>}
             </dt>
           </div>
         ))}
       </dl>
 
       <p className="absolute inset-x-[24%] top-[87%] truncate text-center type-label text-[4.9cqw] leading-tight" style={{ color: finish.soft }}>
-        {card?.style ?? 'Estreante'}
+        {tierLabel(card)}
       </p>
     </div>
   )

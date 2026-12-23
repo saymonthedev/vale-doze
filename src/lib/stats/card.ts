@@ -1,169 +1,115 @@
+import { formatNumber, plural } from '@/lib/format'
 import type { PlayerStats } from '@/lib/types'
 
-// A carta do jogador. Cada atributo sai das partidas encerradas, em uma escala de 30 a 99
-// em que 68 é o jogador médio: meio a meio nas vitórias, meio a meio nos trucos.
-//
-// Com poucas partidas, um resultado só diria demais. Por isso cada taxa começa puxada para
-// a média, como se a pessoa já tivesse algumas partidas empatadas nas costas, e esse peso
-// some conforme ela joga.
-
-export type AttributeKey = 'ata' | 'def' | 'fri' | 'par' | 'emb' | 'ble' | 'cor' | 'rod'
-
-export type Attribute = {
-  key: AttributeKey
-  short: string
-  label: string
-  value: number
-  /** O número real por trás da nota. */
-  detail: string
-}
+// A carta do jogador só tem números das partidas encerradas, sem nota inventada. O número
+// grande é a porcentagem de vitórias, e o naipe da carta sai dele: dá para conferir olhando.
 
 export type Tier = 'cafe' | 'picafumo' | 'espadilha' | 'copas' | 'zap'
 
+export type CardStat = {
+  value: string
+  /** Curto, para caber na carta. */
+  label: string
+  /** Por extenso, para quem usa leitor de tela. */
+  spoken: string
+}
+
 export type PlayerCard = {
-  overall: number
+  /** De 0 a 100, arredondada. Nula: ainda não terminou nenhuma partida. */
+  winRate: number | null
   tier: Tier
-  /** Só depois de ter partidas suficientes a carta ganha naipe. */
+  /** Quantas partidas faltam para a carta ganhar naipe. */
   matchesToRank: number
-  style: string
-  /** Os seis da frente da carta. */
-  front: Attribute[]
-  all: Attribute[]
+  /** Os seis números da frente. */
+  stats: CardStat[]
 }
 
-export const TIERS: Record<Tier, { label: string; hint: string; from: number }> = {
-  cafe: { label: 'Café com leite', hint: 'Ainda esquentando a cadeira', from: 0 },
-  picafumo: { label: 'Pica-fumo', hint: 'Até 64', from: 0 },
-  espadilha: { label: 'Espadilha', hint: 'De 65 a 74', from: 65 },
-  copas: { label: 'Copas', hint: 'De 75 a 84', from: 75 },
-  zap: { label: 'Zap', hint: '85 ou mais', from: 85 },
-}
+/** A força das manilhas, da mais alta para a mais baixa, e a porcentagem de vitórias de cada uma. */
+const LADDER = [
+  { tier: 'zap', label: 'Zap', from: 70 },
+  { tier: 'copas', label: 'Copas', from: 60 },
+  { tier: 'espadilha', label: 'Espadilha', from: 50 },
+  { tier: 'picafumo', label: 'Pica-fumo', from: 0 },
+] as const
 
+/** Com menos que isso, uma partida só viraria a carta de cabeça para baixo. */
 export const MATCHES_TO_RANK = 5
 
-const AVERAGE = 68
-const AVERAGE_POINTS = 9.5
+const average = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 })
+const perMatch = (total: number, matches: number) => average.format(matches ? total / matches : 0)
 
-const STYLES: Partial<Record<AttributeKey, string>> = {
-  ata: 'Matador',
-  def: 'Retranca',
-  fri: 'Sangue frio',
-  par: 'Parceirão',
-  emb: 'Embalado',
-  ble: 'Blefador',
-  cor: 'Encardido',
-}
-
-const clamp = (value: number) => Math.round(Math.min(99, Math.max(30, value)))
-
-/** Taxa puxada para a média por `weight` partidas imaginárias. */
-const pulled = (hits: number, total: number, expected: number, weight: number) => (hits + weight * expected) / (total + weight)
-
-const fromRate = (rate: number, expected = 0.5) => AVERAGE + (rate - expected) * 80
-
-const decimal = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
-const percent = (hits: number, total: number) => `${Math.round((100 * hits) / total)}%`
-const count = (value: number, one: string, many: string) => `${value} ${value === 1 ? one : many}`
-
-export function buildCard(stats: PlayerStats | null): PlayerCard | null {
-  if (!stats || stats.matches === 0) return null
-  const n = stats.matches
-  const average = (total: number) => (total + 8 * AVERAGE_POINTS) / (n + 8)
-
-  const attributes: Record<AttributeKey, Attribute | null> = {
-    ata: {
-      key: 'ata',
-      short: 'ATA',
-      label: 'Ataque',
-      value: clamp(AVERAGE + (average(stats.points) - AVERAGE_POINTS) * 12),
-      detail: `Faz ${decimal.format(stats.points / n)} pontos por partida`,
-    },
-    def: {
-      key: 'def',
-      short: 'DEF',
-      label: 'Defesa',
-      value: clamp(AVERAGE + (AVERAGE_POINTS - average(stats.points_against)) * 12),
-      detail: `Deixa o rival fazer ${decimal.format(stats.points_against / n)} por partida`,
-    },
-    fri: {
-      key: 'fri',
-      short: 'FRI',
-      label: 'Frieza',
-      value: clamp(fromRate(pulled(stats.close_wins, stats.close_matches, 0.5, 4))),
-      detail: stats.close_matches
-        ? `Ganhou ${stats.close_wins} de ${count(stats.close_matches, 'partida apertada', 'partidas apertadas')}`
-        : 'Ainda sem partida apertada',
-    },
-    par: {
-      key: 'par',
-      short: 'PAR',
-      label: 'Parceria',
-      value: clamp(fromRate(stats.partner_rate)),
-      detail: `Já jogou com ${count(stats.partners, 'parceiro', 'parceiros')}`,
-    },
-    emb: {
-      key: 'emb',
-      short: 'EMB',
-      label: 'Embalo',
-      value: clamp(fromRate(pulled(stats.recent_wins, stats.recent_matches, 0.5, 2))),
-      detail:
-        stats.recent_matches === 1
-          ? stats.recent_wins
-            ? 'Ganhou a única que jogou'
-            : 'Perdeu a única que jogou'
-          : `Ganhou ${stats.recent_wins} das últimas ${stats.recent_matches}`,
-    },
-    // Quem marca de um em um não registra pedido de truco: sem dado, sem nota.
-    ble: stats.raises
-      ? {
-          key: 'ble',
-          short: 'BLE',
-          label: 'Blefe',
-          value: clamp(fromRate(pulled(stats.raises_won, stats.raises, 0.4, 5), 0.4)),
-          detail: `Fez correr em ${percent(stats.raises_won, stats.raises)} dos trucos da dupla`,
-        }
-      : null,
-    cor: stats.raises_faced
-      ? {
-          key: 'cor',
-          short: 'COR',
-          label: 'Coragem',
-          value: clamp(fromRate(pulled(stats.raises_held, stats.raises_faced, 0.55, 5), 0.55)),
-          detail: `Encarou ${percent(stats.raises_held, stats.raises_faced)} dos trucos que levou`,
-        }
-      : null,
-    rod: {
-      key: 'rod',
-      short: 'ROD',
-      label: 'Rodagem',
-      value: clamp(40 + 59 * (1 - Math.exp(-n / 40))),
-      detail: count(n, 'partida nas costas', 'partidas nas costas'),
-    },
+export function buildCard(stats: PlayerStats | null): PlayerCard {
+  const { matches, wins, losses, points, best_win_streak: streak } = stats ?? { matches: 0, wins: 0, losses: 0, points: 0, best_win_streak: 0 }
+  const winRate = matches ? Math.round((100 * wins) / matches) : null
+  const counted = (value: number, one: string, many: string): CardStat => {
+    const label = value === 1 ? one : many
+    return { value: formatNumber(value), label, spoken: label }
   }
-
-  const { ata, def, fri, par, emb, rod } = attributes as Record<AttributeKey, Attribute>
-  const winning = fromRate(pulled(stats.wins, n, 0.5, 8))
-  const overall = clamp(
-    winning * 0.4 + ata.value * 0.12 + def.value * 0.12 + fri.value * 0.12 + par.value * 0.1 + emb.value * 0.08 + rod.value * 0.06,
-  )
-
-  const all = Object.values(attributes).filter((attribute) => attribute !== null)
-  const strongest = all.filter(({ key }) => STYLES[key]).reduce((best, item) => (item.value > best.value ? item : best))
-
   return {
-    overall,
-    tier: tierOf(overall, n),
-    matchesToRank: Math.max(0, MATCHES_TO_RANK - n),
-    style: STYLES[strongest.key]!,
-    front: [ata, def, fri, attributes.ble ?? rod, par, emb],
-    all,
+    winRate,
+    tier: tierOf(winRate, matches),
+    matchesToRank: Math.max(0, MATCHES_TO_RANK - matches),
+    stats: [
+      counted(wins, 'vitória', 'vitórias'),
+      counted(losses, 'derrota', 'derrotas'),
+      counted(matches, 'partida', 'partidas'),
+      // Ao lado das vitórias: "21 vitórias, 13 seguidas". E "por jogo" logo abaixo dos pontos.
+      { value: formatNumber(streak), label: streak === 1 ? 'seguida' : 'seguidas', spoken: 'na melhor sequência de vitórias' },
+      counted(points, 'ponto', 'pontos'),
+      { value: perMatch(points, matches), label: 'por jogo', spoken: 'pontos por partida' },
+    ],
   }
 }
 
-export function tierOf(overall: number, matches: number): Tier {
-  if (matches < MATCHES_TO_RANK) return 'cafe'
-  if (overall >= TIERS.zap.from) return 'zap'
-  if (overall >= TIERS.copas.from) return 'copas'
-  if (overall >= TIERS.espadilha.from) return 'espadilha'
-  return 'picafumo'
+export function tierOf(winRate: number | null, matches: number): Tier {
+  if (winRate === null || matches < MATCHES_TO_RANK) return 'cafe'
+  return LADDER.find(({ from }) => winRate >= from)!.tier
+}
+
+export function tierLabel({ tier, winRate }: PlayerCard) {
+  if (winRate === null) return 'Estreante'
+  return LADDER.find((step) => step.tier === tier)?.label ?? 'Café com leite'
+}
+
+/** Que carta é essa e o que falta para a próxima. */
+export function tierNote(card: PlayerCard) {
+  const step = LADDER.findIndex(({ tier }) => tier === card.tier)
+  if (step < 0) return `Café com leite: ${card.matchesToRank === 1 ? 'falta' : 'faltam'} ${plural(card.matchesToRank, 'partida', 'partidas')} para a carta ganhar naipe.`
+  if (step === 0) return `Carta Zap, a mais alta: ${LADDER[0].from}% de vitórias ou mais.`
+  const above = LADDER[step - 1]
+  return `Carta ${LADDER[step].label}. Com ${above.from}% de vitórias, vira ${above.label}.`
+}
+
+export type Detail = { value: string; label: string; note: string }
+
+/** Os números que não cabem na carta. Também saem direto das partidas. */
+export function details(stats: PlayerStats): Detail[] {
+  const share = (hits: number, total: number) => `${Math.round((100 * hits) / total)}%`
+  const list: (Detail | false)[] = [
+    { value: perMatch(stats.points, stats.matches), label: 'Pontos por partida', note: 'Média da dupla, de 12 possíveis' },
+    { value: perMatch(stats.points_against, stats.matches), label: 'Pontos sofridos', note: 'Média que a outra dupla faz' },
+    stats.recent_matches > 1 && {
+      value: `${stats.recent_wins}/${stats.recent_matches}`,
+      label: 'Últimas partidas',
+      note: `Vitórias nas últimas ${stats.recent_matches}`,
+    },
+    stats.close_matches > 0 && {
+      value: `${stats.close_wins}/${stats.close_matches}`,
+      label: 'Partidas apertadas',
+      note: 'Vitórias quando quem perdeu fez 9 ou mais',
+    },
+    { value: formatNumber(stats.partners), label: stats.partners === 1 ? 'Parceiro' : 'Parceiros', note: 'Pessoas com quem já fez dupla' },
+    // Quem marca de um em um não registra pedido de truco: sem dado, sem número.
+    stats.raises > 0 && {
+      value: share(stats.raises_won, stats.raises),
+      label: 'Fez correr',
+      note: `A outra dupla correu em ${formatNumber(stats.raises_won)} de ${plural(stats.raises, 'truco pedido', 'trucos pedidos')}`,
+    },
+    stats.raises_faced > 0 && {
+      value: share(stats.raises_held, stats.raises_faced),
+      label: 'Encarou o truco',
+      note: `A dupla não correu em ${formatNumber(stats.raises_held)} de ${plural(stats.raises_faced, 'truco recebido', 'trucos recebidos')}`,
+    },
+  ]
+  return list.filter((detail) => detail !== false)
 }

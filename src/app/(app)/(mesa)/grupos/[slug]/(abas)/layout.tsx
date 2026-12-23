@@ -6,6 +6,7 @@ import { OnlineFaces } from '@/components/group/presence'
 import { GroupAvatar } from '@/components/ui/avatar'
 import { Skeleton } from '@/components/ui/feedback'
 import { getGroup } from '@/lib/data/groups'
+import { isLeader } from '@/lib/types'
 
 export default function GroupLayout({ children, params }: LayoutProps<'/grupos/[slug]'>) {
   return (
@@ -41,6 +42,7 @@ async function Header({ params }: Pick<LayoutProps<'/grupos/[slug]'>, 'params'>)
           { href: `${base}/dashboard`, label: 'Ranking' },
           { href: `${base}/partidas`, label: 'Histórico' },
           { href: `${base}/membros`, label: 'Membros' },
+          ...(isLeader(group.my_role) ? [{ href: `${base}/editar`, label: <>Editar<span className="sr-only"> grupo</span></> }] : []),
         ]}
       />
     </>

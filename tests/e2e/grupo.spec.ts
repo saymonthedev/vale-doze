@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test'
 import { newGroup, randomLogin } from '../backend/helpers'
 import { PASSWORD, expect, groupOf, people, test } from './support'
 
@@ -64,35 +65,49 @@ test('mostra quem está online, na hora', async ({ phone }) => {
   await expect(neide.getByText('offline')).toBeVisible({ timeout: 20_000 })
 })
 
-test('só o líder mexe nas configurações, e para sair ele passa a liderança', async ({ phone }) => {
+test('só quem lidera edita o grupo, na aba dele, e para sair passa a liderança', async ({ phone }) => {
   const { players, group } = await groupOf(3, 'Mesa Quatro')
-  const members = `/grupos/${group.slug}/membros`
-  const [leader, other] = await Promise.all([phone(players[0], members), phone(players[1], members)])
+  const base = `/grupos/${group.slug}`
+  const [leader, other] = await Promise.all([phone(players[0], base), phone(players[1], `${base}/membros`)])
+  const tab = (page: Page, name: string) => page.getByRole('navigation', { name: 'Seções do grupo' }).getByRole('link', { name, exact: true })
 
-  await expect(other.getByText('Só Zeca, que lidera o grupo, muda as configurações.')).toBeVisible()
-  await expect(other.getByRole('button', { name: 'Configurações' })).toHaveCount(0)
+  await expect(other.getByText('Só Zeca, que lidera o grupo, edita o nome e a foto.')).toBeVisible()
+  await expect(tab(other, 'Editar grupo')).toHaveCount(0)
   await expect(other.getByRole('button', { name: /^Opções de/ })).toHaveCount(0)
   await expect(other.getByRole('button', { name: /^Copiar o código/ })).toBeVisible()
+  const direct = await phone(players[2], `${base}/editar`)
+  await expect(direct.getByText('Aqui, quem lidera é Zeca.')).toBeVisible()
+  await expect(direct.getByLabel('Nome do grupo')).toHaveCount(0)
 
-  await leader.getByRole('button', { name: 'Configurações' }).click()
+  await tab(leader, 'Editar grupo').click()
   await leader.getByLabel('Nome do grupo').fill('Mesa Cinco')
   await leader.getByRole('button', { name: 'Salvar' }).click()
-  await expect(leader.getByText('Grupo atualizado.')).toBeVisible()
+  await expect(leader.getByText('Pronto, a turma já vê a mudança.')).toBeVisible()
   await expect(other.getByRole('heading', { name: 'Mesa Cinco' })).toBeVisible()
 
-  await leader.getByRole('button', { name: 'Sair do grupo' }).click()
-  await expect(leader.getByRole('dialog', { name: 'Quem fica no seu lugar?' })).toBeVisible()
-  await expect(leader.getByRole('button', { name: 'Passar e sair' })).toBeDisabled()
+  // Passa a liderança e continua no grupo: a aba muda de mãos na hora.
+  await leader.getByRole('button', { name: 'Passar a liderança' }).click()
   await leader.getByRole('radio', { name: /Neide/ }).check()
-  await leader.getByRole('button', { name: 'Passar e sair' }).click()
-  await leader.waitForURL('/grupos')
-  await expect(leader.getByText('Você saiu de Mesa Cinco.')).toBeVisible()
+  await leader.getByRole('button', { name: 'Passar', exact: true }).click()
+  await leader.waitForURL(`${base}/membros`)
+  await expect(leader.getByText('Neide agora lidera o grupo.')).toBeVisible()
+  await expect(tab(leader, 'Editar grupo')).toHaveCount(0)
+  await expect(tab(other, 'Editar grupo')).toBeVisible()
 
-  await other.getByRole('button', { name: 'Configurações' }).click()
-  await other.getByRole('button', { name: 'Excluir grupo' }).click()
-  await other.getByLabel('Para confirmar, digite Mesa Cinco').fill('Mesa Cinco')
-  await other.getByRole('button', { name: 'Excluir', exact: true }).click()
+  // Quem lidera só sai depois de escolher quem fica no lugar.
+  await other.getByRole('button', { name: 'Sair do grupo' }).click()
+  await expect(other.getByRole('dialog', { name: 'Quem fica no seu lugar?' })).toBeVisible()
+  await expect(other.getByRole('button', { name: 'Passar e sair' })).toBeDisabled()
+  await other.getByRole('radio', { name: /Zeca/ }).check()
+  await other.getByRole('button', { name: 'Passar e sair' }).click()
   await other.waitForURL('/grupos')
-  await other.goto(members)
-  await expect(other.getByText('Não achamos por aqui')).toBeVisible()
+  await expect(other.getByText('Você saiu de Mesa Cinco.')).toBeVisible()
+
+  await tab(leader, 'Editar grupo').click()
+  await leader.getByRole('button', { name: 'Excluir grupo' }).click()
+  await leader.getByLabel('Para confirmar, digite Mesa Cinco').fill('Mesa Cinco')
+  await leader.getByRole('button', { name: 'Excluir', exact: true }).click()
+  await leader.waitForURL('/grupos')
+  await leader.goto(base)
+  await expect(leader.getByText('Não achamos por aqui')).toBeVisible()
 })

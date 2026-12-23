@@ -7,7 +7,6 @@ import { ButtonLink } from '@/components/ui/button'
 import { EmptyState, LoadingNote, Skeleton } from '@/components/ui/feedback'
 import { getGroup, getLiveMatches } from '@/lib/data/groups'
 import { getViewer } from '@/lib/data/viewer'
-import { canOpenMatch } from '@/lib/types'
 
 export const metadata: Metadata = { title: 'Nova partida' }
 
@@ -22,27 +21,26 @@ export default function NewMatchPage({ params, searchParams }: PageProps<'/grupo
 }
 
 async function Content({ params, searchParams }: PageProps<'/grupos/[slug]/partidas/nova'>) {
-  const [{ slug }, { jogadores }] = await Promise.all([params, searchParams])
+  const [{ slug }, { jogadores, pe }] = await Promise.all([params, searchParams])
   const group = await getGroup(slug)
   if (!group) notFound()
   const [viewer, everyLive] = await Promise.all([getViewer(), getLiveMatches()])
   const live = everyLive.filter((match) => match.group_id === group.id)
 
-  // "Trocar duplas" depois de uma partida traz os quatro já escolhidos.
+  // "Trocar duplas" depois de uma partida traz os quatro já escolhidos, e as cartas seguem para a
+  // próxima pessoa, como se o jogo continuasse.
   const again = typeof jogadores === 'string' ? jogadores.split(',') : []
   const members = new Set(group.members.map((member) => member.id))
-  const seats = again.length === 4 && new Set(again).size === 4 && again.every((id) => members.has(id)) ? again : [viewer.id, null, null, null]
+  const rematch = again.length === 4 && new Set(again).size === 4 && again.every((id) => members.has(id))
+  const seats = rematch ? again : [viewer.id, null, null, null]
+  const dealer = rematch && typeof pe === 'string' && again.includes(pe) ? pe : null
 
   return (
     <>
       <PageTitle back={{ href: `/grupos/${slug}`, label: group.name }} subtitle="Você marca os pontos e o grupo assiste ao vivo.">
         Nova partida
       </PageTitle>
-      {!canOpenMatch(group) ? (
-        <EmptyState title="Só o líder e os admins criam partidas" action={<ButtonLink href={`/grupos/${slug}`}>Voltar para o grupo</ButtonLink>}>
-          Foi o líder deste grupo que preferiu assim. Chame um deles.
-        </EmptyState>
-      ) : group.members.length < 4 ? (
+      {group.members.length < 4 ? (
         <EmptyState
           title={group.members.length === 3 ? 'Falta um para o truco' : `Faltam ${4 - group.members.length} para o truco`}
           action={
@@ -54,7 +52,7 @@ async function Content({ params, searchParams }: PageProps<'/grupos/[slug]/parti
           Truco é de quatro. Mande o link do grupo e volte aqui.
         </EmptyState>
       ) : (
-        <NewMatch key={again.join()} groupId={group.id} members={group.members} live={live} viewerId={viewer.id} initialSeats={seats} />
+        <NewMatch key={again.join()} groupId={group.id} members={group.members} live={live} viewerId={viewer.id} initialSeats={seats} initialDealer={dealer} />
       )}
     </>
   )

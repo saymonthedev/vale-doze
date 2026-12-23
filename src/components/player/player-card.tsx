@@ -8,7 +8,7 @@ import { Sheet } from '@/components/ui/sheet'
 import { cn } from '@/lib/cn'
 import { errorMessage } from '@/lib/errors'
 import { plural } from '@/lib/format'
-import { TIERS, buildCard } from '@/lib/stats/card'
+import { buildCard, tierNote } from '@/lib/stats/card'
 import { createClient } from '@/lib/supabase/client'
 import type { Player, PlayerProfile } from '@/lib/types'
 import { CardStage } from './card-stage'
@@ -123,13 +123,7 @@ function PlayerCardContent({ player, groupId, onLeave }: { player: Player; group
       <div className="min-h-12 text-center text-[0.95rem] text-fog">
         {profile && (
           <>
-            <p>
-              {card
-                ? card.matchesToRank > 0
-                  ? `Café com leite: faltam ${plural(card.matchesToRank, 'partida', 'partidas')} para a carta ganhar naipe.`
-                  : `Carta ${TIERS[card.tier].label}, com ${plural((current?.stats ?? profile.overall)!.matches, 'partida', 'partidas')}.`
-                : 'Ainda não terminou nenhuma partida.'}
-            </p>
+            <p>{card.winRate === null ? 'Ainda não terminou nenhuma partida.' : tierNote(card)}</p>
             <Versus profile={profile} />
           </>
         )}

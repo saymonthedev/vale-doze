@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
+import { EraseMode } from '@/components/match/erase-mode'
 import { HistoryFilter } from '@/components/match/history-filter'
 import { ResultRow } from '@/components/match/result-row'
 import { ButtonLink } from '@/components/ui/button'
@@ -10,7 +11,7 @@ import { getGroup, getResults } from '@/lib/data/groups'
 import { getViewer } from '@/lib/data/viewer'
 import { dayOf, formatDayTitle, formatDuration, formatTime, plural, shortName } from '@/lib/format'
 import { readFilters } from '@/lib/stats/filters'
-import { canOpenMatch, type ResultItem } from '@/lib/types'
+import { isLeader, type ResultItem } from '@/lib/types'
 
 export const metadata: Metadata = { title: 'Histórico' }
 
@@ -35,44 +36,52 @@ async function Content({ params, searchParams }: PageProps<'/grupos/[slug]/parti
 
   if (total === 0 && !player) {
     return (
-      <EmptyState title="Nenhuma partida encerrada" action={canOpenMatch(group) && <ButtonLink href={`/grupos/${slug}/partidas/nova`} look="truco" size="lg">Nova partida</ButtonLink>}>
+      <EmptyState title="Nenhuma partida encerrada" action={<ButtonLink href={`/grupos/${slug}/partidas/nova`} look="truco" size="lg">Nova partida</ButtonLink>}>
         Cada partida que chegar ao doze fica guardada aqui, com o placar mão a mão.
       </EmptyState>
     )
   }
 
   const left = total - items.length
+  const list = (
+    <div className="flex flex-col gap-8">
+      {byDay(items).map(({ day, results }) => (
+        <section key={day} aria-labelledby={`dia-${day}`}>
+          <h2 id={`dia-${day}`} className="flex items-baseline justify-between gap-4 border-b border-ivory/12 pb-2.5">
+            <span className="type-display text-[1.4rem]">{formatDayTitle(day, now)}</span>
+            <span className="shrink-0 text-[0.95rem] text-fog">{plural(results.length, 'partida', 'partidas')}</span>
+          </h2>
+          <ul className="-mx-3 divide-y divide-ivory/8">
+            {results.map((result) => (
+              <ResultRow key={result.id} result={result} highlight={player ?? undefined}>
+                <span className="flex max-w-full min-w-0 gap-3">
+                  <span className="type-label text-ivory">{formatTime(result.finished_at)}</span>
+                  <span className="min-w-0 truncate">{result.name ?? `Partida ${result.number}`}</span>
+                </span>
+                {result.started_at && <span>Durou {formatDuration((Date.parse(result.finished_at) - Date.parse(result.started_at)) / 1000)}</span>}
+                {result.scorer && <span className="min-w-0 truncate">Marcou: {shortName(result.scorer)}</span>}
+              </ResultRow>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </div>
+  )
+
   return (
     <HistoryFilter viewerId={viewer.id} players={group.members} player={player} more={left > 0 ? { page: page + 1, left } : null}>
       {items.length === 0 ? (
         <EmptyState title="Nenhuma partida encerrada">{player === viewer.id ? 'Você ainda não terminou nenhuma partida neste grupo.' : 'Essa pessoa ainda não terminou nenhuma partida neste grupo.'}</EmptyState>
+      ) : isLeader(group.my_role) ? (
+        <EraseMode groupId={group.id} ids={items.map(({ id }) => id)} total={total}>
+          {list}
+        </EraseMode>
       ) : (
         <>
           <p className="sr-only" role="status">
             {plural(total, 'partida', 'partidas')}
           </p>
-          <div className="flex flex-col gap-8">
-            {byDay(items).map(({ day, results }) => (
-              <section key={day} aria-labelledby={`dia-${day}`}>
-                <h2 id={`dia-${day}`} className="flex items-baseline justify-between gap-4 border-b border-ivory/12 pb-2.5">
-                  <span className="type-display text-[1.4rem]">{formatDayTitle(day, now)}</span>
-                  <span className="shrink-0 text-[0.95rem] text-fog">{plural(results.length, 'partida', 'partidas')}</span>
-                </h2>
-                <ul className="-mx-3 divide-y divide-ivory/8">
-                  {results.map((result) => (
-                    <ResultRow key={result.id} result={result} highlight={player ?? undefined}>
-                      <span className="flex max-w-full min-w-0 gap-3">
-                        <span className="type-label text-ivory">{formatTime(result.finished_at)}</span>
-                        <span className="min-w-0 truncate">{result.name ?? `Partida ${result.number}`}</span>
-                      </span>
-                      {result.started_at && <span>Durou {formatDuration((Date.parse(result.finished_at) - Date.parse(result.started_at)) / 1000)}</span>}
-                      {result.scorer && <span className="min-w-0 truncate">Marcou: {shortName(result.scorer)}</span>}
-                    </ResultRow>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
+          {list}
         </>
       )}
     </HistoryFilter>

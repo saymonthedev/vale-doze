@@ -21,7 +21,7 @@ export default function TableLayout({ children }: LayoutProps<'/'>) {
           <SideGroups />
         </Suspense>
       </aside>
-      <div className="min-w-0 pb-[calc(6.5rem+env(safe-area-inset-bottom))] has-[[data-tela-cheia]]:pb-0 lg:pb-16 lg:has-[[data-tela-cheia]]:pb-16">{children}</div>
+      <div className="min-w-0 lg:pb-16 lg:in-data-foco:pb-28">{children}</div>
       <Suspense fallback={<BottomBar pathname={null} />}>
         <BottomNav />
       </Suspense>

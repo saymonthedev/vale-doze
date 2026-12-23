@@ -3,7 +3,7 @@
 import { CrownSimpleIcon } from '@phosphor-icons/react/dist/ssr'
 import { useState } from 'react'
 import { Chip, STAKE_TONES } from '@/components/brand/chip'
-import { RoleTag } from '@/components/match/new-match'
+import { RoleTag } from '@/components/match/match-table'
 import { ScoreCard, Tentos } from '@/components/match/score-card'
 import { PlayerButton } from '@/components/player/player-card'
 import { PlayerAvatar } from '@/components/ui/avatar'

@@ -35,7 +35,7 @@ function remark(loser: number, table: Table, side: 'A' | 'B') {
   return `${names} ficaram pelo caminho.`
 }
 
-export function Victory({ match, table, viewerId, canOpen, onClose, groupHref, newMatchHref }: { match: Match; table: Table; viewerId: string; canOpen: boolean; onClose: () => void; groupHref: string; newMatchHref: string }) {
+export function Victory({ match, table, viewerId, onClose, groupHref, newMatchHref }: { match: Match; table: Table; viewerId: string; onClose: () => void; groupHref: string; newMatchHref: string }) {
   const winner = match.winner!
   const winners = table.side(winner)
   const loser = otherSide(winner)
@@ -46,7 +46,8 @@ export function Victory({ match, table, viewerId, canOpen, onClose, groupHref, n
 
   return (
     <div role="dialog" aria-modal="true" aria-labelledby="vitoria" className="fixed inset-0 z-40 flex flex-col items-center overflow-y-auto overflow-x-hidden bg-[radial-gradient(120%_70%_at_50%_0%,#20654f_0%,#0a231b_70%)] px-5">
-      <div className="pointer-events-none fixed inset-0 overflow-hidden motion-reduce:hidden" aria-hidden="true">
+      {/* Da altura dos nomes para baixo a chuva fica fraquinha, para não brigar com o texto. */}
+      <div className="pointer-events-none fixed inset-0 overflow-hidden [mask-image:linear-gradient(#000_32%,rgb(0_0_0/.16)_46%)] motion-reduce:hidden" aria-hidden="true">
         {PIECES.map((piece, index) => (
           <span
             key={index}
@@ -98,14 +99,12 @@ export function Victory({ match, table, viewerId, canOpen, onClose, groupHref, n
         <p className="mt-4 text-fog">{remark(loserScore, table, loser)}</p>
 
         <div className="mt-8 grid w-full gap-2.5">
-          {canOpen && <RematchButton match={match} seats={table.seats.map((player) => player.id)} />}
+          <RematchButton match={match} seats={table.seats.map((player) => player.id)} />
           <div className="grid grid-cols-2 gap-2.5">
-            {canOpen && (
-              <Link href={newMatchHref} className="grid h-12 place-items-center rounded-xl bg-felt-700 type-label shadow-[inset_0_0_0_1px_rgb(251_247_236/.14)] transition-colors hover:bg-felt-600">
-                Trocar duplas
-              </Link>
-            )}
-            <Button look="pano" className={cn('h-12', !canOpen && 'col-span-2')} onClick={onClose}>
+            <Link href={newMatchHref} className="grid h-12 place-items-center rounded-xl bg-felt-700 type-label shadow-[inset_0_0_0_1px_rgb(251_247_236/.14)] transition-colors hover:bg-felt-600">
+              Trocar duplas
+            </Link>
+            <Button look="pano" className="h-12" onClick={onClose}>
               Ver resumo
             </Button>
           </div>

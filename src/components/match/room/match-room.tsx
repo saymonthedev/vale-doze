@@ -2,8 +2,8 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
-import { ButtonLink } from '@/components/ui/button'
-import { EmptyState } from '@/components/ui/feedback'
+import { PageFrame } from '@/components/app/page'
+import { MatchNotFound } from '@/components/match/match-not-found'
 import { RoomStore } from '@/lib/match/room-store'
 import { buildTimeline } from '@/lib/match/timeline'
 import type { Member, Room } from '@/lib/types'
@@ -14,7 +14,7 @@ import { useWakeLock } from './use-wake-lock'
 import { Victory } from './victory'
 
 /** A tela de uma partida, do primeiro ponto ao resumo. */
-export function MatchRoom({ room, members, viewerId, groupSlug, canOpen }: { room: Room; members: Member[]; viewerId: string; groupSlug: string; canOpen: boolean }) {
+export function MatchRoom({ room, members, viewerId, groupSlug }: { room: Room; members: Member[]; viewerId: string; groupSlug: string }) {
   const [store] = useState(() => new RoomStore(room, (message) => toast.error(message)))
   const state = useSyncExternalStore(store.subscribe, store.get, store.get)
   useEffect(() => store.connect(viewerId), [store, viewerId])
@@ -41,11 +41,9 @@ export function MatchRoom({ room, members, viewerId, groupSlug, canOpen }: { roo
 
   if (state.gone) {
     return (
-      <main className="grid min-h-dvh place-items-center px-4">
-        <EmptyState title="Você saiu deste grupo" action={<ButtonLink href="/grupos">Ver meus grupos</ButtonLink>}>
-          As partidas dele não aparecem mais para você.
-        </EmptyState>
-      </main>
+      <PageFrame className="grid min-h-dvh content-center py-8">
+        <MatchNotFound />
+      </PageFrame>
     )
   }
 
@@ -54,9 +52,9 @@ export function MatchRoom({ room, members, viewerId, groupSlug, canOpen }: { roo
   }
   return (
     <>
-      <FinishedRoom state={state} store={store} table={table} entries={entries} groupHref={groupHref} groupName={room.group.name} canOpen={canOpen} />
+      <FinishedRoom state={state} store={store} table={table} entries={entries} groupHref={groupHref} groupName={room.group.name} />
       {celebrating && match.winner && (
-        <Victory match={match} table={table} viewerId={viewerId} canOpen={canOpen} onClose={() => setCelebrating(false)} groupHref={groupHref} newMatchHref={`${groupHref}/partidas/nova?jogadores=${seats.join(',')}`} />
+        <Victory match={match} table={table} viewerId={viewerId} onClose={() => setCelebrating(false)} groupHref={groupHref} newMatchHref={`${groupHref}/partidas/nova?jogadores=${seats.join(',')}&pe=${seats[match.hand.dealer]}`} />
       )}
     </>
   )

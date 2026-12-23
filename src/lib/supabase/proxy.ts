@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
-import { PATIENT } from './patience'
+import { PATIENT_SERVER } from './awake'
 
 const PUBLIC_ONLY = ['/', '/login', '/cadastro']
 
@@ -17,7 +17,7 @@ export async function updateSession(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
-      ...PATIENT,
+      ...PATIENT_SERVER,
       cookies: {
         getAll() {
           return request.cookies.getAll()

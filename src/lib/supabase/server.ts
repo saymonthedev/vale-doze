@@ -4,7 +4,7 @@ import { io } from 'next/cache'
 import { cookies } from 'next/headers'
 import { cache } from 'react'
 import type { Database } from './database.types'
-import { PATIENT } from './patience'
+import { PATIENT_SERVER } from './awake'
 
 /** Cliente do servidor, um por requisição, com a sessão de quem está navegando. */
 export const createClient = cache(async () => {
@@ -16,7 +16,7 @@ export const createClient = cache(async () => {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
-      ...PATIENT,
+      ...PATIENT_SERVER,
       cookies: {
         getAll() {
           return cookieStore.getAll()

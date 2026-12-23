@@ -1,17 +1,18 @@
 # Vale Doze
 
 Marcador de Truco Paulista para jogar com a turma: grupos, placar ao vivo no celular, histórico e
-ranking calculado das partidas de verdade.
+ranking calculado das partidas de verdade. No ar em **https://vale-doze.vercel.app**.
 
-- **Um marca, todo mundo assiste.** Quem cria a partida cuida do placar; o resto do grupo acompanha
-  cada ponto em tempo real, sem poder mexer. Ninguém precisa estar online para jogar.
+- **Um marca, todo mundo assiste.** Qualquer pessoa do grupo começa uma partida e cuida do placar dela;
+  o resto acompanha cada ponto em tempo real, sem poder mexer. Ninguém precisa estar online para jogar.
+- **Duplas no sorteio.** Escolhidos os quatro, o baralho decide quem joga com quem.
 - **Feito para o dedo.** Um toque no placar dá a mão para a dupla e a próxima já começa. Seis toques
   seguidos são uma mão de seis; dois toques são duas mãos. Errou a dupla? Um toque conserta.
 - **O mão e o pé não se perdem.** A vez de dar as cartas gira a cada mão, inclusive nas correções.
-- **Grupos separados.** Convite por link, código ou QR code. O líder cuida das configurações e, para
-  sair, passa a liderança.
+- **Grupos separados.** Convite por link, código ou QR code. Só quem lidera edita o grupo, apaga
+  partidas ou o histórico inteiro e, para sair, passa a liderança.
 - **Ranking, cartinha e o Mais Pitoco.** Filtros, gráficos, sequências, duplas, a carta de cada jogador
-  com atributos e a brincadeira com os três últimos.
+  com as estatísticas dele e a brincadeira com os três últimos.
 
 ## Tecnologias
 
@@ -24,7 +25,7 @@ ranking calculado das partidas de verdade.
 
 ## Rodar na sua máquina
 
-Precisa de Node 22 ou mais novo e do Docker ligado.
+Precisa do Node 22, 24 ou 26 e do Docker ligado.
 
 ```bash
 npm install
@@ -54,9 +55,9 @@ Supabase local no ar.
 npm run test:e2e
 ```
 
-Compila o aplicativo e abre vários celulares: cadastro, convite, presença, partidas simultâneas,
-truco até os doze, queda de internet, encerramento, ranking e permissões. Na primeira vez, instale o
-navegador com `npx playwright install chromium`.
+Compila o aplicativo e abre vários celulares: cadastro, convite, presença, sorteio, partidas
+simultâneas, truco até os doze, queda de internet, encerramento, ranking, partidas apagadas e
+permissões. Na primeira vez, instale o navegador com `npx playwright install chromium`.
 
 `npm run lint` e `npm run typecheck` conferem o código.
 
@@ -67,7 +68,7 @@ src/app            rotas: (entrada) login e cadastro, (app) o que precisa de con
 src/components     telas e peças: match, group, stats, charts, profile, avatar, ui
 src/lib/match      regras no navegador, linha do tempo e a fila de jogadas da sala
 src/lib/live       canais em tempo real: placares e presença
-src/lib/stats      ranking, séries dos gráficos, atributos da carta
+src/lib/stats      ranking, séries dos gráficos, números da carta
 src/lib/data       leituras feitas no servidor
 supabase           migrações, configuração local e a função de cadastro
 tests              unit, backend e e2e
@@ -83,8 +84,12 @@ jogadas sorteadas.
 
 **O navegador não manda em nada.** As tabelas só permitem leitura, filtrada por RLS. Toda escrita passa
 por funções transacionais que conferem quem é a pessoa, o papel dela no grupo e a versão da partida, o
-que impede ponto duplicado e disputa entre aparelhos. Cada lance vira um registro que não se apaga.
-Depois dos doze, só o líder ou um admin corrige, com motivo, e a correção fica no histórico.
+que impede ponto duplicado e disputa entre aparelhos. Cada lance vira um registro. Depois dos doze, só
+quem lidera ou um admin corrige, com motivo, e a correção fica no histórico.
+
+**O ranking não é guardado.** Vitórias, sequências, gráficos e cartas saem na hora das partidas que
+existem. Quem lidera pode apagar partidas, e tudo se refaz como se elas nunca tivessem acontecido. Fica
+só uma anotação no banco (`private.erased_matches`) de quem apagou e qual era o resultado.
 
 **Login sem e-mail.** A pessoa entra com login e senha, e a turma vê só o apelido e a @tag. O Supabase
 Auth guarda apenas o hash da senha. Como não há e-mail, não existe recuperação de senha automática.

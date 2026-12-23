@@ -2,8 +2,8 @@ import type { Metadata } from 'next'
 import { notFound } from 'next/navigation'
 import { Suspense } from 'react'
 import { Section } from '@/components/app/page'
-import { GroupSettings } from '@/components/group/group-settings'
 import { InviteCard } from '@/components/group/invite'
+import { LeaveGroup } from '@/components/group/leave-group'
 import { MembersList } from '@/components/group/members'
 import { LoadingNote, Skeleton } from '@/components/ui/feedback'
 import { getGroup, getInviteCode } from '@/lib/data/groups'
@@ -26,6 +26,7 @@ async function Content({ params }: Pick<PageProps<'/grupos/[slug]/membros'>, 'pa
   const group = await getGroup(slug)
   if (!group) notFound()
   const [viewer, code] = await Promise.all([getViewer(), getInviteCode(group.id)])
+  const leader = group.members.find((member) => member.role === 'owner')
 
   return (
     <div className="grid grid-cols-1 gap-x-12 gap-y-9 lg:grid-cols-[minmax(0,1fr)_22rem]">
@@ -38,7 +39,8 @@ async function Content({ params }: Pick<PageProps<'/grupos/[slug]/membros'>, 'pa
         <h2 className="mb-3.5 type-display text-[1.6rem]">Chame a turma</h2>
         <InviteCard key={code} groupId={group.id} groupName={group.name} code={code} canRenew={isLeader(group.my_role)} />
         <div className="mt-7">
-          <GroupSettings group={group} viewerId={viewer.id} />
+          <LeaveGroup group={group} viewerId={viewer.id} />
+          {leader && leader.id !== viewer.id && <p className="mt-4 text-[0.95rem] text-fog">Só {leader.display_name}, que lidera o grupo, edita o nome e a foto.</p>}
           <p className="mt-4 text-sm text-fog-dim">
             Criado {group.creator && `por ${group.creator} `}em {formatDate(group.created_at)}.
           </p>

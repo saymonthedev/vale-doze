@@ -10,7 +10,6 @@ import { JoinForm } from '@/components/group/join-form'
 import { LiveCard } from '@/components/match/live-card'
 import { ResultList } from '@/components/match/result-row'
 import { Cartinha } from '@/components/player/cartinha'
-import { MiniStats } from '@/components/player/mini-stats'
 import { ButtonLink } from '@/components/ui/button'
 import { EmptyState, LoadingNote, Skeleton } from '@/components/ui/feedback'
 import { cn } from '@/lib/cn'
@@ -19,7 +18,7 @@ import { getLiveMatches, getMyGroups, getResults } from '@/lib/data/groups'
 import { getProfile } from '@/lib/data/stats'
 import { getViewer } from '@/lib/data/viewer'
 import { shortName, plural } from '@/lib/format'
-import { buildCard } from '@/lib/stats/card'
+import { buildCard, tierNote, type PlayerCard } from '@/lib/stats/card'
 
 export const metadata: Metadata = { title: 'Início' }
 
@@ -106,29 +105,33 @@ async function Home() {
         </div>
 
         <aside className="order-first min-w-0 max-lg:hidden lg:order-none">
-          <Link href="/perfil" className="block rounded-[28px] transition-transform duration-200 ease-carta hover:-translate-y-1" aria-label="Ver o seu perfil">
+          <Link href="/perfil" className="block rounded-[28px] transition-transform duration-200 ease-carta hover:-translate-y-1">
+            <span className="sr-only">Ver o seu perfil. </span>
             <Cartinha player={viewer} card={card} />
           </Link>
-          {profile?.overall && <MiniStats stats={profile.overall} className="mt-7 px-2" />}
+          <CardNote card={card} />
           {!viewer.avatar && <AvatarNudge />}
         </aside>
 
-        {/* No celular, a carta vem depois das partidas, com os números ao lado. */}
+        {/* No celular, a carta vem depois das partidas. */}
         <Section title="Sua carta" className="mt-0 lg:hidden">
-          <div className="grid grid-cols-[minmax(0,10.5rem)_minmax(0,1fr)] items-center gap-5">
-            <Link href="/perfil" className="block rounded-2xl" aria-label="Ver o seu perfil">
-              <Cartinha player={viewer} card={card} />
-            </Link>
-            {profile?.overall ? (
-              <MiniStats stats={profile.overall} />
-            ) : (
-              <p className="text-fog">Seus atributos aparecem aqui quando a primeira partida terminar.</p>
-            )}
-          </div>
+          <Link href="/perfil" className="mx-auto block w-[min(72vw,17rem)] rounded-2xl">
+            <span className="sr-only">Ver o seu perfil. </span>
+            <Cartinha player={viewer} card={card} />
+          </Link>
+          <CardNote card={card} />
           {!viewer.avatar && <AvatarNudge />}
         </Section>
       </div>
     </>
+  )
+}
+
+function CardNote({ card }: { card: PlayerCard }) {
+  return (
+    <p className="mx-auto mt-4 max-w-[34ch] text-center text-[0.95rem] leading-snug text-balance text-fog">
+      {card.winRate === null ? 'Os seus números entram na carta quando a primeira partida terminar.' : tierNote(card)}
+    </p>
   )
 }
 

@@ -100,18 +100,22 @@ describe('abrir a sala', () => {
     expect([one.created, two.created].sort()).toEqual([false, true])
   })
 
-  it('o grupo pode reservar a abertura de salas para quem administra', async () => {
-    const small = await newGroup(players.slice(0, 4), 'Só admin abre')
+  it('qualquer pessoa do grupo começa e marca, jogando ou não', async () => {
+    const small = await newGroup(players.slice(0, 5), 'Todo mundo abre')
+    // Versões anteriores do aplicativo ainda mandam a opção que existia. Ela não vale mais nada.
     await call(players[0].client, 'update_group', {
       p_group_id: small.id,
-      p_name: 'Só admin abre',
+      p_name: 'Todo mundo abre',
       p_avatar_path: null,
       p_members_can_create_matches: false,
     })
     const seats = players.slice(0, 4).map((player) => player.id)
-    const open = (by: Player) => call(by.client, 'create_match', { p_group_id: small.id, p_seats: seats })
-    expect((await refusal(open(players[1]))).code).toBe('42501')
-    await open(players[0])
+    for (const by of [players[1], players[4]]) {
+      const { id } = await call(by.client, 'create_match', { p_group_id: small.id, p_seats: seats })
+      const room = await call(by.client, 'get_match', { p_match_id: id })
+      expect(room.match.scorer_id).toBe(by.id)
+      await call(by.client, 'cancel_match', { p_match_id: id })
+    }
   })
 })
 

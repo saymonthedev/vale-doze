@@ -6,7 +6,6 @@ import { LoadingNote, Skeleton } from '@/components/ui/feedback'
 import { getMyGroups } from '@/lib/data/groups'
 import { getRoom } from '@/lib/data/matches'
 import { getViewer } from '@/lib/data/viewer'
-import { canOpenMatch } from '@/lib/types'
 
 export async function generateMetadata({ params }: PageProps<'/partida/[id]'>): Promise<Metadata> {
   const room = await getRoom((await params).id)
@@ -26,7 +25,7 @@ async function Content({ params }: Pick<PageProps<'/partida/[id]'>, 'params'>) {
   const [viewer, groups, room] = await Promise.all([getViewer(), getMyGroups(), getRoom(id)])
   const group = groups.find((candidate) => candidate.id === room?.group.id)
   if (!room || !group) notFound()
-  return <MatchRoom key={id} room={room} members={group.members} viewerId={viewer.id} groupSlug={group.slug} canOpen={canOpenMatch(group)} />
+  return <MatchRoom key={id} room={room} members={group.members} viewerId={viewer.id} groupSlug={group.slug} />
 }
 
 function RoomSkeleton() {

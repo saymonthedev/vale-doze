@@ -75,8 +75,9 @@ function Plot({ width, race, runners, leaders }: { width: number; race: Race; ru
             </text>
           </g>
         ))}
+        {/* Perto do fim, a data termina onde a linha termina: à direita ficam os rostos. */}
         {days.map((position) => (
-          <text key={position} x={x(position)} y={HEIGHT - 6} textAnchor={position === 1 ? 'start' : 'middle'} fontSize="12" className="fill-fog">
+          <text key={position} x={x(position)} y={HEIGHT - 6} textAnchor={x(position) > width - RIGHT - 24 ? 'end' : position === 1 ? 'start' : 'middle'} fontSize="12" className="fill-fog">
             {formatDayShort(race.steps[position].day!)}
           </text>
         ))}

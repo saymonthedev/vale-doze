@@ -15,7 +15,7 @@ export const getMyGroups = cache(async (): Promise<Group[]> => {
   const { data, error } = await supabase
     .from('groups')
     .select(
-      `id, slug, name, avatar_path, created_at, members_can_create_matches, creator:profiles!created_by(display_name),
+      `id, slug, name, avatar_path, created_at, creator:profiles!created_by(display_name),
        group_members!inner(role, joined_at, left_at, profiles!inner(${PLAYER}, user_presence(online, last_seen_at)))`,
     )
     .is('group_members.left_at', null)
@@ -98,6 +98,14 @@ export async function getResults({ groupId, player, limit }: { groupId?: string;
       }
     }),
   }
+}
+
+/** Quantas partidas encerradas o grupo tem. */
+export async function countResults(groupId: string) {
+  const supabase = await createClient()
+  const { count, error } = await supabase.from('matches').select('id', { count: 'exact', head: true }).eq('group_id', groupId).eq('status', 'finished')
+  if (error) throw error
+  return count ?? 0
 }
 
 /** O convite em vigor. Nulo quando venceu e ninguém criou outro. */

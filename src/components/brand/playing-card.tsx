@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
 import type { Suit } from '@/lib/avatar/options'
 import { cn } from '@/lib/cn'
 import { SuitIcon } from './suit'
@@ -37,5 +37,19 @@ export function PlayingCard({
       {children}
       {suit && <CardIndex suit={suit} rank={rank} className={cn('absolute right-3 bottom-3 rotate-180 text-base', indexClassName)} />}
     </div>
+  )
+}
+
+const DIAMONDS = {
+  backgroundImage:
+    'repeating-linear-gradient(45deg, rgb(251 247 236 / .55) 0 1px, transparent 1px 6px), repeating-linear-gradient(-45deg, rgb(251 247 236 / .55) 0 1px, transparent 1px 6px)',
+}
+
+/** Carta virada para baixo. */
+export function CardBack({ className, style }: { className?: string; style?: CSSProperties }) {
+  return (
+    <span className={cn('block rounded-[0.5rem] bg-ivory p-[3px] shadow-[0_1px_4px_rgb(0_0_0/.5)]', className)} style={style} aria-hidden="true">
+      <span className="block size-full rounded-[0.32rem] bg-[#b52a1f]" style={DIAMONDS} />
+    </span>
   )
 }

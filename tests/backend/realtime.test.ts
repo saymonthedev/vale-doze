@@ -87,6 +87,24 @@ describe('ao vivo', () => {
     expect(received[0]).toMatchObject({ deleted: true, by: players[0].id })
   })
 
+  it('avisa quem está no grupo quando a liderança apaga partidas', async () => {
+    const seats = players
+    const cleaned = await newGroup(seats, 'Faxina')
+    const over = await (await Table.open(cleaned, seats)).finish('A', 4)
+    const received: Json[] = []
+    await join(players[1], `group:${cleaned.id}`, (channel) =>
+      channel.on('broadcast', { event: 'group' }, ({ payload }) => received.push(payload)),
+    )
+    await call(players[0].client, 'erase_matches', { p_group_id: cleaned.id, p_match_ids: [over.id] })
+    expect(await until(() => received.length > 0)).toBe(true)
+    expect(received[0]).toMatchObject({ erased: 1, all: false, by: players[0].id, by_name: 'Jogador 1' })
+
+    await (await Table.open(cleaned, seats)).finish('B', 0)
+    await call(players[0].client, 'erase_history', { p_group_id: cleaned.id, p_name: 'Faxina' })
+    expect(await until(() => received.length > 1)).toBe(true)
+    expect(received[1]).toMatchObject({ erased: 1, all: true, by: players[0].id })
+  })
+
   it('quem é de fora do grupo não entra em canal nenhum', async () => {
     // O Realtime segura cada recusa por alguns segundos, então vão todas em paralelo.
     const topics = [`match:${table.id}`, `group:${group.id}`, 'group:qualquer', 'outro']

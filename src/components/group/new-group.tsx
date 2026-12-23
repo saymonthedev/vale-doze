@@ -49,16 +49,11 @@ export function NewGroup() {
     if (photo.kind === 'new') {
       try {
         const path = await uploadGroupPhoto(supabase, group.id, photo.blob)
-        const { error: saved } = await supabase.rpc('update_group', {
-          p_group_id: group.id,
-          p_name: clean,
-          p_avatar_path: path,
-          p_members_can_create_matches: true,
-        })
+        const { error: saved } = await supabase.rpc('update_group', { p_group_id: group.id, p_name: clean, p_avatar_path: path })
         if (saved) throw new Error(errorMessage(saved))
       } catch {
-        // O grupo já existe. A foto pode ser posta depois, nos ajustes.
-        toast.error('O grupo foi criado, mas a foto não subiu. Tente de novo em Membros.')
+        // O grupo já existe. A foto pode ser posta depois.
+        toast.error('O grupo foi criado, mas a foto não subiu. Tente de novo na aba Editar.')
       }
     }
     done.current = true

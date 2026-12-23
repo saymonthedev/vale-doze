@@ -8,7 +8,7 @@ import { LOSS, WIN } from '@/components/charts/palette'
 import { ResultList } from '@/components/match/result-row'
 import { CardStage } from '@/components/player/card-stage'
 import { Cartinha } from '@/components/player/cartinha'
-import { Figure } from '@/components/player/mini-stats'
+import { Figure } from '@/components/player/figure'
 import { PlayerButton, Versus } from '@/components/player/player-card'
 import { PlayerAvatar } from '@/components/ui/avatar'
 import { Button, ButtonLink } from '@/components/ui/button'
@@ -16,7 +16,7 @@ import { EmptyState } from '@/components/ui/feedback'
 import { Segmented } from '@/components/ui/segmented'
 import { cn } from '@/lib/cn'
 import { formatNumber, formatPercent, plural, shortName } from '@/lib/format'
-import { TIERS, buildCard, type PlayerCard } from '@/lib/stats/card'
+import { buildCard, details, tierNote } from '@/lib/stats/card'
 import { balanceSteps, bestPartners, companions, findRivals, type Companion } from '@/lib/stats/profile'
 import { withPeople } from '@/lib/stats/results'
 import type { People, PlayerProfile, PlayerStats, ResultItem } from '@/lib/types'
@@ -43,7 +43,7 @@ export function ProfileView({ profile, viewerId, now, back }: { profile: PlayerP
         <CardStage key={current?.group.id ?? 'geral'} className="mx-auto w-[min(68vw,17rem)] lg:w-full">
           <Cartinha player={player} card={card} group={current?.group} />
         </CardStage>
-        <TierNote card={card} stats={stats} self={self} />
+        {stats && <p className="mx-auto mt-4 max-w-[34ch] text-center text-[0.95rem] leading-snug text-balance text-fog">{tierNote(card)}</p>}
         {self && (
           <ButtonLink href="/conta" look="pano" icon={<PencilSimpleIcon weight="bold" className="text-lg" />} className="mx-auto mt-4 flex w-fit lg:w-full">
             Mudar meu truqueiro
@@ -67,12 +67,12 @@ export function ProfileView({ profile, viewerId, now, back }: { profile: PlayerP
           />
         )}
 
-        {stats && card ? (
+        {stats ? (
           <>
             <Record stats={stats} />
             {profile.versus && <VersusNote profile={profile} />}
-            <Section title="Atributos">
-              <Attributes card={card} />
+            <Section title="Mais estatísticas">
+              <Details stats={stats} />
             </Section>
             <BalanceChart steps={balanceSteps(results, player.id, stats)} player={player.id} people={people} className="mt-9" />
             <Company list={company} people={people} groupId={current?.group.id} />
@@ -90,7 +90,7 @@ export function ProfileView({ profile, viewerId, now, back }: { profile: PlayerP
               )
             }
           >
-            {self ? 'Termine a primeira partida e os seus atributos, gráficos e retrospectos aparecem aqui.' : `${player.display_name} ainda não terminou nenhuma partida com você no grupo.`}
+            {self ? 'Termine a primeira partida e as suas estatísticas, gráficos e retrospectos aparecem aqui.' : `${player.display_name} ainda não terminou nenhuma partida com você no grupo.`}
           </EmptyState>
         )}
       </div>
@@ -100,17 +100,6 @@ export function ProfileView({ profile, viewerId, now, back }: { profile: PlayerP
 
 function withGroups(results: PlayerProfile['results'], { people, groups }: PlayerProfile): ResultItem[] {
   return withPeople(results, people).map((result) => ({ ...result, group: groups.find(({ group }) => group.id === result.group_id)?.group }))
-}
-
-function TierNote({ card, stats, self }: { card: PlayerCard | null; stats: PlayerStats | null; self: boolean }) {
-  if (!card || !stats) return null
-  return (
-    <p className="mx-auto mt-4 max-w-[34ch] text-center text-[0.95rem] leading-snug text-fog">
-      {card.matchesToRank > 0
-        ? `Café com leite: ${card.matchesToRank === 1 ? 'falta' : 'faltam'} ${plural(card.matchesToRank, 'partida', 'partidas')} para ${self ? 'a sua carta' : 'a carta'} ganhar naipe.`
-        : `Carta ${TIERS[card.tier].label}, com ${plural(stats.matches, 'partida', 'partidas')}.`}
-    </p>
-  )
 }
 
 /** Vitórias e derrotas em uma barra só, e os números principais. */
@@ -161,27 +150,18 @@ function VersusNote({ profile }: { profile: PlayerProfile }) {
   )
 }
 
-function Attributes({ card }: { card: PlayerCard }) {
+/** O que não coube na carta. */
+function Details({ stats }: { stats: PlayerStats }) {
   return (
-    <>
-      <ul className="grid gap-x-10 gap-y-5 sm:grid-cols-2">
-        {card.all.map(({ key, label, value, detail }) => (
-          <li key={key} className="flex flex-col justify-between gap-2">
-            <span className="flex gap-3.5">
-              <span className={cn('w-11 shrink-0 type-display text-[2.3rem] tabular', value >= 75 && 'text-canary')}>{value}</span>
-              <span className="min-w-0">
-                <span className="block type-label text-[1.02rem] leading-tight">{label}</span>
-                <span className="mt-0.5 block text-[0.92rem] leading-snug text-fog">{detail}</span>
-              </span>
-            </span>
-            <span className="h-1.5 overflow-hidden rounded-full bg-ivory/10" aria-hidden="true">
-              <span className={cn('block h-full rounded-full', value >= 75 ? 'bg-canary' : 'bg-ivory/75')} style={{ width: `${value}%` }} />
-            </span>
-          </li>
-        ))}
-      </ul>
-      <p className="mt-5 text-[0.92rem] leading-snug text-fog">As notas vão de 30 a 99, e 68 é o jogador médio. Com poucas partidas, elas ficam perto da média.</p>
-    </>
+    <dl className="grid gap-x-10 gap-y-5 sm:grid-cols-2">
+      {details(stats).map(({ value, label, note }) => (
+        <div key={label} className="grid grid-cols-[4.4rem_minmax(0,1fr)] grid-rows-[auto_1fr] gap-x-3.5">
+          <dt className="col-start-2 type-label text-[1.02rem] leading-tight">{label}</dt>
+          <dd className="col-start-1 row-span-2 row-start-1 type-display text-[2.3rem] tabular">{value}</dd>
+          <dd className="col-start-2 mt-0.5 text-[0.92rem] leading-snug text-fog">{note}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 

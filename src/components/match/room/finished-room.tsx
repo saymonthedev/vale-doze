@@ -1,9 +1,11 @@
 'use client'
 
-import { ArrowLeftIcon, PencilSimpleIcon } from '@phosphor-icons/react/dist/ssr'
+import { ArrowLeftIcon, PencilSimpleIcon, TrashIcon } from '@phosphor-icons/react/dist/ssr'
 import Link from 'next/link'
+import { useRouter } from 'next/navigation'
 import { useState, type ReactNode } from 'react'
 import { SuitIcon } from '@/components/brand/suit'
+import { EraseSheet } from '@/components/match/erase-sheet'
 import { SIDE_SUIT } from '@/components/match/score-card'
 import { PlayerButton } from '@/components/player/player-card'
 import { PlayerAvatar } from '@/components/ui/avatar'
@@ -13,7 +15,7 @@ import { dayOf, formatDayTitle, formatDuration, formatTime } from '@/lib/format'
 import { countHands, scoreOf } from '@/lib/match/rules'
 import type { RoomState, RoomStore } from '@/lib/match/room-store'
 import type { TimelineEntry } from '@/lib/match/timeline'
-import { isAdmin, type Side } from '@/lib/types'
+import { isAdmin, isLeader, type Side } from '@/lib/types'
 import { CorrectionSheet } from './correction'
 import { History } from './history'
 import { RaceChart } from './race-chart'
@@ -21,9 +23,11 @@ import { RematchButton } from './rematch'
 import type { Table } from './seats'
 
 /** Partida encerrada: o resultado, como ela andou e cada lance registrado. */
-export function FinishedRoom({ state, table, entries, groupHref, groupName, canOpen, store }: { state: RoomState; table: Table; entries: TimelineEntry[]; groupHref: string; groupName: string; canOpen: boolean; store: RoomStore }) {
+export function FinishedRoom({ state, table, entries, groupHref, groupName, store }: { state: RoomState; table: Table; entries: TimelineEntry[]; groupHref: string; groupName: string; store: RoomStore }) {
   const { match, role } = state
+  const router = useRouter()
   const [correcting, setCorrecting] = useState(false)
+  const [erasing, setErasing] = useState(false)
   const cancelled = match.status === 'cancelled'
   const end = match.finished_at ?? match.cancelled_at ?? match.started_at
   const voided = state.events.findLast((event) => event.type === 'admin_voided' || event.type === 'match_cancelled')
@@ -61,16 +65,19 @@ export function FinishedRoom({ state, table, entries, groupHref, groupName, canO
         <Fact label="marcou">{table.person(match.scorer_id).display_name}</Fact>
       </dl>
 
-      {(canOpen || (isAdmin(role) && !cancelled)) && (
-        <div className="mt-4 flex flex-wrap gap-2.5 *:flex-1">
-          {canOpen && !cancelled && <RematchButton match={match} seats={table.seats.map((player) => player.id)} />}
-          {isAdmin(role) && !cancelled && (
-            <Button look="pano" size="lg" icon={<PencilSimpleIcon weight="bold" className="text-lg" />} onClick={() => setCorrecting(true)}>
-              Corrigir resultado
-            </Button>
-          )}
-        </div>
-      )}
+      <div className="mt-4 flex flex-wrap gap-2.5 *:flex-1 empty:hidden">
+        {!cancelled && <RematchButton match={match} seats={table.seats.map((player) => player.id)} />}
+        {!cancelled && isAdmin(role) && (
+          <Button look="pano" size="lg" icon={<PencilSimpleIcon weight="bold" className="text-lg" />} onClick={() => setCorrecting(true)}>
+            Corrigir resultado
+          </Button>
+        )}
+        {isLeader(role) && (
+          <Button look="perigo" size="lg" icon={<TrashIcon weight="bold" className="text-lg" />} onClick={() => setErasing(true)}>
+            Apagar partida
+          </Button>
+        )}
+      </div>
 
       {hands > 1 && (
         <section className="mt-10">
@@ -86,6 +93,17 @@ export function FinishedRoom({ state, table, entries, groupHref, groupName, canO
       </section>
 
       <CorrectionSheet open={correcting} onOpenChange={setCorrecting} match={match} table={table} store={store} />
+      <EraseSheet
+        open={erasing}
+        onOpenChange={setErasing}
+        groupId={match.group_id}
+        ids={[match.id]}
+        cancelled={cancelled}
+        onErased={() => {
+          router.replace(`${groupHref}/partidas`)
+          router.refresh()
+        }}
+      />
     </main>
   )
 }

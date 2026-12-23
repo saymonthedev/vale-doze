@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from 'next/navigation'
 import { useEffect, useEffectEvent, useRef } from 'react'
 import { toast } from 'sonner'
+import { plural } from '@/lib/format'
 import { createClient } from '@/lib/supabase/client'
 import { openChannel } from './channel'
 import { forgetGroup, patchMatch, resetLive, setOnline, type MatchPatch } from './store'
@@ -10,9 +11,13 @@ import { forgetGroup, patchMatch, resetLive, setOnline, type MatchPatch } from '
 const HEARTBEAT_MS = 30_000
 /** O canal pode demorar a engatar na primeira pessoa que entra. Estas conferências cobrem o começo. */
 const WARMUP_MS = [4_000, 10_000]
+/** Rede que não deixa abrir o canal: sem ele, os placares vêm destas conferências. */
+const POLL_MS = 10_000
 
 type GroupRef = { id: string; slug: string; name: string }
 type MatchStarted = { id: string; number: number; name: string | null; by: string; players: string[] }
+/** Mudou alguma coisa no grupo: excluído, com partidas apagadas ou, sem nada disso, editado. */
+type GroupChanged = { deleted?: boolean; erased?: number; all?: boolean; by?: string; by_name?: string }
 
 /**
  * Mantém a pessoa presente nos grupos dela e as telas em dia. Fica montada enquanto o
@@ -25,9 +30,9 @@ export function LiveConnection({ viewerId, groups, liveIds }: { viewerId: string
   const checking = useRef<ReturnType<typeof setTimeout> | null>(null)
   const stale = useRef(false)
 
-  const refresh = useEffectEvent(() => {
+  const refresh = useEffectEvent((room = false) => {
     // Na sala, o placar tem canal próprio.
-    if (pathname.startsWith('/partida/')) return
+    if (!room && pathname.startsWith('/partida/')) return
     // Sem internet, atualizar trocaria a tela pela página de erro do navegador.
     if (document.visibilityState === 'hidden' || !navigator.onLine) {
       stale.current = true
@@ -76,6 +81,13 @@ export function LiveConnection({ viewerId, groups, liveIds }: { viewerId: string
     })
   })
 
+  /** Os números mudam na frente da pessoa, então conta por quê. A sala aberta pode ser de uma que sumiu. */
+  const matchesErased = useEffectEvent((groupName: string, { erased = 1, all, by, by_name }: GroupChanged) => {
+    if (by === viewerId) return refresh()
+    toast(`${by_name} apagou ${all ? 'o histórico' : plural(erased, 'partida', 'partidas')}`, { description: groupName })
+    refresh(true)
+  })
+
   /** O grupo acabou para esta pessoa: sai das telas dele antes que elas fiquem vazias. */
   const groupGone = useEffectEvent((slug: string, message: string | null) => {
     if (message) toast(message)
@@ -85,6 +97,7 @@ export function LiveConnection({ viewerId, groups, liveIds }: { viewerId: string
 
   const key = groups.map((group) => [group.id, group.slug, group.name].join('|')).join('\n')
   useEffect(() => {
+    const connected = new Set<string>()
     const closers = key
       .split('\n')
       .filter(Boolean)
@@ -97,11 +110,15 @@ export function LiveConnection({ viewerId, groups, liveIds }: { viewerId: string
           presenceKey: viewerId,
           onPresence: (keys) => setOnline(id, keys),
           onConnect: () => {
+            connected.add(id)
             // Reconectou: pode ter perdido alguma coisa no caminho.
             if (connections++ > 0) refresh()
             else check()
           },
-          onDisconnect: () => forgetGroup(id),
+          onDisconnect: () => {
+            connected.delete(id)
+            forgetGroup(id)
+          },
           events: {
             match: (patch: MatchPatch) => matchChanged(patch),
             match_started: (match: MatchStarted) => matchStarted(name, match),
@@ -109,8 +126,9 @@ export function LiveConnection({ viewerId, groups, liveIds }: { viewerId: string
               if (removed === viewerId) groupGone(slug, `Você não faz mais parte de ${name}.`)
               else refresh()
             },
-            group: ({ deleted, by }: { deleted?: boolean; by?: string }) => {
-              if (deleted) groupGone(slug, by === viewerId ? null : `${name} foi excluído pelo líder.`)
+            group: (change: GroupChanged) => {
+              if (change.deleted) groupGone(slug, change.by === viewerId ? null : `${name} foi excluído pelo líder.`)
+              else if (change.erased) matchesErased(name, change)
               else refresh()
             },
           },
@@ -121,9 +139,13 @@ export function LiveConnection({ viewerId, groups, liveIds }: { viewerId: string
         }
       })
     const warmups = closers.length ? WARMUP_MS.map((delay) => setTimeout(() => check(), delay)) : []
+    const poll = setInterval(() => {
+      if (connected.size < closers.length && document.visibilityState === 'visible') check()
+    }, POLL_MS)
     return () => {
       closers.forEach((close) => close())
       warmups.forEach(clearTimeout)
+      clearInterval(poll)
       if (checking.current) clearTimeout(checking.current)
     }
   }, [key, viewerId])

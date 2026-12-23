@@ -32,7 +32,6 @@ export type Member = Player & {
 export type Group = GroupSummary & {
   created_at: string
   creator: string | null
-  members_can_create_matches: boolean
   my_role: GroupRole
   members: Member[]
 }
@@ -44,10 +43,6 @@ export function isLeader(role: GroupRole) {
 
 export function isAdmin(role: GroupRole) {
   return role !== 'member'
-}
-
-export function canOpenMatch(group: Pick<Group, 'my_role' | 'members_can_create_matches'>) {
-  return group.members_can_create_matches || isAdmin(group.my_role)
 }
 
 /** Resumo de uma partida em andamento, o bastante para o placar das listas. */

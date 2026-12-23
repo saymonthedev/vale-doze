@@ -12,7 +12,6 @@ import { cn } from '@/lib/cn'
 import { requestTime } from '@/lib/data/clock'
 import { getGroup, getLiveMatches, getResults } from '@/lib/data/groups'
 import { getViewer } from '@/lib/data/viewer'
-import { canOpenMatch } from '@/lib/types'
 
 export const metadata: Metadata = { title: 'Ao vivo' }
 
@@ -32,7 +31,6 @@ async function Content({ params }: Pick<PageProps<'/grupos/[slug]'>, 'params'>) 
   const live = everyLive.filter((match) => match.group_id === group.id)
   const base = `/grupos/${slug}`
   const enough = group.members.length >= 4
-  const canOpen = canOpenMatch(group)
 
   return (
     <div className="grid grid-cols-1 gap-x-12 gap-y-9 lg:grid-cols-[minmax(0,1fr)_19rem]">
@@ -40,7 +38,7 @@ async function Content({ params }: Pick<PageProps<'/grupos/[slug]'>, 'params'>) 
         {live.length > 0 ? (
           <Section
             title={live.length === 1 ? 'Partida ao vivo' : `${live.length} partidas ao vivo`}
-            action={canOpen && enough ? <MoreLink href={`${base}/partidas/nova`}>Nova partida</MoreLink> : undefined}
+            action={enough ? <MoreLink href={`${base}/partidas/nova`}>Nova partida</MoreLink> : undefined}
           >
             <div className={cn('grid gap-3', live.length > 1 && 'md:grid-cols-2')}>
               {live.map((match) => (
@@ -52,14 +50,12 @@ async function Content({ params }: Pick<PageProps<'/grupos/[slug]'>, 'params'>) 
           <EmptyState
             title="Ninguém jogando agora"
             action={
-              canOpen && (
-                <ButtonLink href={`${base}/partidas/nova`} look="truco" size="lg" icon={<PlusIcon weight="bold" className="text-xl" />}>
-                  Nova partida
-                </ButtonLink>
-              )
+              <ButtonLink href={`${base}/partidas/nova`} look="truco" size="lg" icon={<PlusIcon weight="bold" className="text-xl" />}>
+                Nova partida
+              </ButtonLink>
             }
           >
-            {canOpen ? 'Escolha os quatro e comece. Quem cria a partida marca os pontos.' : 'Neste grupo, só o líder e os admins criam partidas. Chame um deles.'}
+            Qualquer pessoa do grupo pode começar uma. Quem começa marca os pontos.
           </EmptyState>
         ) : (
           <EmptyState

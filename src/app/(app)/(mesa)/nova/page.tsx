@@ -8,7 +8,6 @@ import { GroupAvatar } from '@/components/ui/avatar'
 import { ButtonLink } from '@/components/ui/button'
 import { EmptyState, LoadingNote, Skeleton } from '@/components/ui/feedback'
 import { getMyGroups } from '@/lib/data/groups'
-import { canOpenMatch } from '@/lib/types'
 
 export const metadata: Metadata = { title: 'Nova partida' }
 
@@ -54,7 +53,7 @@ async function Choices() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate type-label text-[1.1rem]">{group.name}</span>
                 <span className="block text-[0.95rem] text-fog">
-                  {!canOpenMatch(group) ? 'Só o líder e os admins criam partidas' : missing > 0 ? `Falta${missing === 1 ? '' : 'm'} ${missing} para jogar` : `${group.members.length} pessoas`}
+                  {missing > 0 ? `Falta${missing === 1 ? '' : 'm'} ${missing} para jogar` : `${group.members.length} pessoas`}
                 </span>
               </span>
               <CaretRightIcon weight="bold" className="text-lg text-fog-dim" aria-hidden="true" />

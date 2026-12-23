@@ -106,19 +106,3 @@ export function Select({ label, className, children, hideLabel, ...props }: Comp
     </div>
   )
 }
-
-export function Switch({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (checked: boolean) => void; label: string; hint?: string; disabled?: boolean }) {
-  return (
-    <label className={cn('flex cursor-pointer items-center justify-between gap-4 py-1', disabled && 'cursor-default opacity-60')}>
-      <span>
-        <span className="block type-label text-[0.95rem]">{label}</span>
-        {hint && <span className="mt-0.5 block text-sm text-fog">{hint}</span>}
-      </span>
-      <input type="checkbox" role="switch" className="peer sr-only" checked={checked} disabled={disabled} onChange={(event) => onChange(event.target.checked)} />
-      <span
-        aria-hidden="true"
-        className="relative h-7 w-12 shrink-0 rounded-full bg-felt-950 shadow-[inset_0_0_0_1.5px_rgb(251_247_236/.2)] transition-colors duration-200 peer-checked:bg-felt-400 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-canary after:absolute after:top-1 after:left-1 after:size-5 after:rounded-full after:bg-ivory after:shadow after:transition-transform after:duration-200 after:ease-carta peer-checked:after:translate-x-5"
-      />
-    </label>
-  )
-}

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { buzz } from '@/lib/buzz'
 import { lastHand, otherSide, predict, scoreOf, type Action } from '@/lib/match/rules'
 import type { RoomStore } from '@/lib/match/room-store'
 import type { Match, Side } from '@/lib/types'
@@ -15,11 +16,6 @@ const BOTH_SIDES_MS = 4_000
 const DOUBT_MS = 10_000
 
 type Tap = { side: Side; position: number; oneByOne: boolean; at: number }
-
-function buzz(pattern: number | number[]) {
-  // Só depois de um toque: antes disso o navegador ignora e reclama no console.
-  if (navigator.userActivation?.hasBeenActive) navigator.vibrate?.(pattern)
-}
 
 /**
  * O jeito de marcar. Um toque no placar dá a mão para a dupla, e a próxima já começou. Seis
