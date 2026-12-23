@@ -154,11 +154,13 @@ describe('quem marca', () => {
 
   it('com quem marca online, ninguém assume', async () => {
     await setSeen(players[0], 5)
+    expect(await call(players[1].client, 'get_match', { p_match_id: table.id })).toMatchObject({ scorer_online: true })
     expect((await refusal(call(players[1].client, 'claim_scoring', { p_match_id: table.id }))).hint).toBe('scorer_online')
   })
 
   it('se quem marca cair, alguém da mesa assume e o outro passa a assistir', async () => {
     await setSeen(players[0], 600)
+    expect(await call(players[1].client, 'get_match', { p_match_id: table.id })).toMatchObject({ scorer_online: false })
     // Quem só assiste não assume.
     expect((await refusal(call(players[6].client, 'claim_scoring', { p_match_id: table.id }))).code).toBe('42501')
 

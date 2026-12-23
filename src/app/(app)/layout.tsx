@@ -1,6 +1,6 @@
 import { Suspense } from 'react'
 import { PlayerCardProvider } from '@/components/player/player-card'
-import { getMyGroups } from '@/lib/data/groups'
+import { getLiveMatches, getMyGroups } from '@/lib/data/groups'
 import { getViewer } from '@/lib/data/viewer'
 import { LiveConnection } from '@/lib/live/connection'
 
@@ -16,6 +16,6 @@ export default function AppLayout({ children }: LayoutProps<'/'>) {
 }
 
 async function Connection() {
-  const [viewer, groups] = await Promise.all([getViewer(), getMyGroups()])
-  return <LiveConnection viewerId={viewer.id} groups={groups.map(({ id, slug, name }) => ({ id, slug, name }))} />
+  const [viewer, groups, live] = await Promise.all([getViewer(), getMyGroups(), getLiveMatches()])
+  return <LiveConnection viewerId={viewer.id} groups={groups.map(({ id, slug, name }) => ({ id, slug, name }))} liveIds={live.map(({ id }) => id)} />
 }

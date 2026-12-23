@@ -8,6 +8,8 @@ import { openChannel } from './channel'
 import { forgetGroup, patchMatch, resetLive, setOnline, type MatchPatch } from './store'
 
 const HEARTBEAT_MS = 30_000
+/** O canal pode demorar a engatar na primeira pessoa que entra. Estas conferências cobrem o começo. */
+const WARMUP_MS = [4_000, 10_000]
 
 type GroupRef = { id: string; slug: string; name: string }
 type MatchStarted = { id: string; number: number; name: string | null; by: string; players: string[] }
@@ -16,24 +18,45 @@ type MatchStarted = { id: string; number: number; name: string | null; by: strin
  * Mantém a pessoa presente nos grupos dela e as telas em dia. Fica montada enquanto o
  * aplicativo está aberto, em qualquer página.
  */
-export function LiveConnection({ viewerId, groups }: { viewerId: string; groups: GroupRef[] }) {
+export function LiveConnection({ viewerId, groups, liveIds }: { viewerId: string; groups: GroupRef[]; liveIds: string[] }) {
   const router = useRouter()
   const pathname = usePathname()
   const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const checking = useRef<ReturnType<typeof setTimeout> | null>(null)
   const stale = useRef(false)
 
   const refresh = useEffectEvent(() => {
     // Na sala, o placar tem canal próprio.
     if (pathname.startsWith('/partida/')) return
-    if (document.visibilityState === 'hidden') {
+    // Sem internet, atualizar trocaria a tela pela página de erro do navegador.
+    if (document.visibilityState === 'hidden' || !navigator.onLine) {
       stale.current = true
       return
     }
     if (pending.current) return
     pending.current = setTimeout(() => {
       pending.current = null
-      router.refresh()
+      if (navigator.onLine) router.refresh()
+      else stale.current = true
     }, 350)
+  })
+
+  /**
+   * Confere os placares direto no banco. O que acontece entre a página carregar e o canal
+   * conectar não passa pelo canal, e sem isto o ponto só apareceria junto com o seguinte.
+   */
+  const check = useEffectEvent(() => {
+    if (checking.current) clearTimeout(checking.current)
+    checking.current = setTimeout(async () => {
+      const { data } = await createClient()
+        .from('matches')
+        .select('id, version, status, score_a, score_b, winner, scorer_id, hand_number, hand_stake, hand_kind')
+        .eq('status', 'in_progress')
+      if (!data) return
+      data.forEach(patchMatch)
+      const same = data.length === liveIds.length && data.every((match) => liveIds.includes(match.id))
+      if (!same) refresh()
+    }, 100)
   })
 
   const matchChanged = useEffectEvent((patch: MatchPatch) => {
@@ -76,6 +99,7 @@ export function LiveConnection({ viewerId, groups }: { viewerId: string; groups:
           onConnect: () => {
             // Reconectou: pode ter perdido alguma coisa no caminho.
             if (connections++ > 0) refresh()
+            else check()
           },
           onDisconnect: () => forgetGroup(id),
           events: {
@@ -96,7 +120,12 @@ export function LiveConnection({ viewerId, groups }: { viewerId: string; groups:
           forgetGroup(id)
         }
       })
-    return () => closers.forEach((close) => close())
+    const warmups = closers.length ? WARMUP_MS.map((delay) => setTimeout(() => check(), delay)) : []
+    return () => {
+      closers.forEach((close) => close())
+      warmups.forEach(clearTimeout)
+      if (checking.current) clearTimeout(checking.current)
+    }
   }, [key, viewerId])
 
   // Batimento: é por ele que o banco sabe que quem marca continua por perto.
@@ -138,11 +167,13 @@ export function LiveConnection({ viewerId, groups }: { viewerId: string; groups:
       }).catch(() => {})
     }
     document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('online', onVisible)
     window.addEventListener('pagehide', onLeave)
     return () => {
       clearInterval(timer)
       auth.subscription.unsubscribe()
       document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('online', onVisible)
       window.removeEventListener('pagehide', onLeave)
     }
   }, [])

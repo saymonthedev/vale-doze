@@ -19,5 +19,5 @@ export function errorHint(error: unknown) {
 
 export function isOffline(error: unknown) {
   const message = (error as DatabaseError)?.message ?? ''
-  return /failed to fetch|networkerror|load failed|fetch failed|network request failed|aborted|timeout/i.test(message)
+  return /failed to fetch|networkerror|load failed|fetch failed|network request failed|aborted|time(?:d )?out/i.test(message)
 }

@@ -62,10 +62,10 @@ export function AvatarStack({
 }
 
 const GROUP_TONES = [
-  ['#2a7359', '#8fd0b3'],
-  ['#a4251b', '#ffb3a6'],
+  ['#1f5c47', '#a3dfc4'],
+  ['#8f1f16', '#ffbdb2'],
   ['#1f4c82', '#a9cdf5'],
-  ['#8a6a0c', '#ffe08a'],
+  ['#6b5108', '#ffe08a'],
   ['#583477', '#d8b8f0'],
   ['#8f4513', '#ffc79a'],
 ]

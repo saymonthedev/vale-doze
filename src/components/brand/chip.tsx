@@ -5,7 +5,7 @@ export type ChipTone = 'marfim' | 'copas' | 'azul' | 'preto' | 'canario' | 'felt
 
 const TONES: Record<ChipTone, { base: string; spot: string; face: string; text: string; ring: string }> = {
   marfim: { base: '#e6dcc6', spot: '#2a7359', face: '#fbf7ec', text: '#16201b', ring: '#cfc2a5' },
-  copas: { base: '#d8382b', spot: '#fbf7ec', face: '#c92f23', text: '#fbf7ec', ring: '#a4251b' },
+  copas: { base: '#d23428', spot: '#fbf7ec', face: '#c42c20', text: '#fbf7ec', ring: '#a4251b' },
   azul: { base: '#2f6db5', spot: '#fbf7ec', face: '#2862a6', text: '#fbf7ec', ring: '#1f4c82' },
   preto: { base: '#28302c', spot: '#fbf7ec', face: '#1a211e', text: '#fbf7ec', ring: '#0c110f' },
   canario: { base: '#f4c531', spot: '#16201b', face: '#f8d050', text: '#16201b', ring: '#c4950f' },

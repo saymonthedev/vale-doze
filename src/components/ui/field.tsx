@@ -1,6 +1,6 @@
 'use client'
 
-import { useId, type ComponentProps, type ReactNode } from 'react'
+import { useEffectEvent, useId, useLayoutEffect, useRef, type ChangeEvent, type ComponentProps, type ReactNode } from 'react'
 import { cn } from '@/lib/cn'
 
 type Surface = 'pano' | 'carta'
@@ -34,6 +34,17 @@ export function Field({
 }) {
   const id = useId()
   const describedBy = hint || error ? `${id}-d` : undefined
+  const input = useRef<HTMLInputElement>(null)
+
+  // Em internet lenta dá para digitar antes de a página acordar, e o gerenciador de senhas
+  // também preenche cedo. Sem isto, o texto sumiria assim que ela acordasse.
+  const keepTyped = useEffectEvent(() => {
+    const typed = input.current
+    if (!typed || typeof props.value !== 'string' || typed.value === props.value) return
+    props.onChange?.({ target: typed, currentTarget: typed } as ChangeEvent<HTMLInputElement>)
+  })
+  useLayoutEffect(() => keepTyped(), [])
+
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
       <label htmlFor={id} className={cn('type-label text-[0.95rem]', surface === 'carta' ? 'text-ink' : 'text-ivory')}>
@@ -49,6 +60,7 @@ export function Field({
       >
         {prefix && <span className={cn('pl-4 text-lg', surface === 'carta' ? 'text-ink-soft' : 'text-fog-dim')}>{prefix}</span>}
         <input
+          ref={input}
           id={id}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}

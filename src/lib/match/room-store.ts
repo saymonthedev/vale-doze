@@ -12,6 +12,8 @@ export type RoomState = {
   role: Room['my_role']
   /** Quem está com a sala aberta agora. */
   watchers: string[]
+  /** Quem marca ainda está no aplicativo. Enquanto estiver, ninguém assume o placar. */
+  scorerOnline: boolean
   /** Jogadas marcadas aqui que o banco ainda não confirmou. */
   pending: number
   undoing: boolean
@@ -27,6 +29,8 @@ const RETRY_MS = [600, 1_200, 2_500, 5_000]
 /** O canal pode demorar a engatar na primeira pessoa que entra. Estas buscas cobrem o começo. */
 const WARMUP_MS = [2_000, 5_000, 10_000]
 const SAFETY_MS = 25_000
+/** Quem marca saiu da sala: dá tempo de o banco saber se foi só da sala ou do aplicativo. */
+const SCORER_LEFT_MS = 1_500
 
 /**
  * O estado de uma sala. Quem marca vê o placar virar na hora: cada jogada entra numa fila,
@@ -39,6 +43,7 @@ export class RoomStore {
   private people: Room['people']
   private role: Room['my_role']
   private watchers: string[] = []
+  private scorerOnline: boolean
   private queue: Queued[] = []
   private pumping = false
   private offline = false
@@ -54,6 +59,7 @@ export class RoomStore {
     this.server = room.match
     this.people = room.people
     this.role = room.my_role
+    this.scorerOnline = room.scorer_online
     room.events.forEach((event) => this.log.set(event.seq, event))
     this.state = this.compute()
   }
@@ -91,6 +97,7 @@ export class RoomStore {
 
   /** Recebe um estado de fora: do canal, da resposta do banco ou da página. */
   absorb({ match, events }: RoomUpdate) {
+    if (match.scorer_id !== this.server.scorer_id) this.scorerOnline = true
     if (match.version >= this.server.version) this.server = match
     events.forEach((event) => this.log.set(event.seq, event))
     this.publish()
@@ -116,6 +123,8 @@ export class RoomStore {
       this.role = room.my_role
     }
     this.absorb(room)
+    this.scorerOnline = room.scorer_online
+    this.publish()
     return true
   }
 
@@ -126,6 +135,9 @@ export class RoomStore {
       topic: `match:${this.server.id}`,
       presenceKey: viewerId,
       onPresence: (ids) => {
+        const scorer = this.server.scorer_id
+        if (ids.includes(scorer)) this.scorerOnline = true
+        else if (this.watchers.includes(scorer)) setTimeout(() => void this.refetch(), SCORER_LEFT_MS)
         this.watchers = ids
         this.publish()
       },
@@ -242,6 +254,7 @@ export class RoomStore {
       people: this.people,
       role: this.role,
       watchers: this.watchers,
+      scorerOnline: this.scorerOnline,
       pending: this.queue.length,
       undoing: this.queue.some(({ action }) => action.type === 'undo'),
       offline: this.offline,

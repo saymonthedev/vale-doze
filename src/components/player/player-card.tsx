@@ -47,7 +47,9 @@ export function usePlayerCard() {
 export function PlayerButton({ player, groupId, className, children, ...props }: Omit<ComponentProps<'button'>, 'onClick' | 'type'> & { player: Player; groupId?: string }) {
   const open = usePlayerCard()
   return (
-    <button type="button" onClick={() => open(player, groupId)} aria-label={`Ver a carta de ${player.display_name}`} className={cn('rounded-xl text-left', className)} {...props}>
+    <button type="button" onClick={() => open(player, groupId)} className={cn('rounded-xl text-left', className)} {...props}>
+      {/* Completa o que está escrito dentro: "Ver a carta de" Zé Bigode, @ze_bigode, online. */}
+      <span className="sr-only">Ver a carta de </span>
       {children}
     </button>
   )

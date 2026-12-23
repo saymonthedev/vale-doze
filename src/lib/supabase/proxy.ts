@@ -1,5 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
+import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
+import { PATIENT } from './patience'
 
 const PUBLIC_ONLY = ['/', '/login', '/cadastro']
 
@@ -15,6 +17,7 @@ export async function updateSession(request: NextRequest) {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!,
     {
+      ...PATIENT,
       cookies: {
         getAll() {
           return request.cookies.getAll()
@@ -30,7 +33,11 @@ export async function updateSession(request: NextRequest) {
   )
 
   // Nada entre criar o cliente e esta chamada: é ela que renova o token.
-  const { data } = await supabase.auth.getClaims()
+  const { data, error } = await supabase.auth.getClaims()
+  // O servidor de contas não respondeu. Ninguém perdeu a sessão por isso: a página mostra a falha
+  // e oferece tentar de novo, em vez de pedir a senha outra vez.
+  if (isAuthRetryableFetchError(error)) return response
+
   const signedIn = Boolean(data?.claims)
   const { pathname, search } = request.nextUrl
 

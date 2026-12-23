@@ -183,6 +183,8 @@ export type Room = {
   match: Match
   group: GroupSummary
   my_role: GroupRole
+  /** Quem marca ainda está com o aplicativo aberto, mesmo fora da sala. */
+  scorer_online: boolean
   seats: string[]
   people: Record<string, Player & { active: boolean }>
   events: MatchEvent[]

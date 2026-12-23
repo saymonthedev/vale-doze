@@ -139,7 +139,7 @@ export function LiveRoom({
               <BottomTools match={match} undoing={state.undoing} onUndo={() => marker.play({ type: 'undo' })} onHistory={() => setPanel('historico')} />
             </div>
           ) : (
-            <Watching match={match} table={table} order={order} entries={entries} scorerAway={scorerAway} canClaim={canClaim} store={store} onHistory={() => setPanel('historico')} />
+            <Watching match={match} table={table} order={order} entries={entries} scorerAway={scorerAway} scorerOnline={state.scorerOnline} canClaim={canClaim} store={store} onHistory={() => setPanel('historico')} />
           )}
         </div>
       </main>

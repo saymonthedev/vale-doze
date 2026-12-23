@@ -2,25 +2,48 @@
 
 import { CheckCircleIcon } from '@phosphor-icons/react/dist/ssr'
 import { useRouter } from 'next/navigation'
-import { useEffect, useState, type SubmitEvent } from 'react'
+import { useActionState, useEffect, useState } from 'react'
 import { Button, Spinner } from '@/components/ui/button'
 import { Field } from '@/components/ui/field'
 import { LOGIN_PATTERN, PASSWORD_MIN, loginToEmail, normalizeHandle } from '@/lib/auth'
+import { isOffline } from '@/lib/errors'
+import { safeNext } from '@/lib/site'
 import { createClient } from '@/lib/supabase/client'
+import { PATIENCE_MS } from '@/lib/supabase/patience'
 import { PasswordField } from './password-field'
 
 type Availability = { login: string; free: boolean } | null
+type Refusal = { code: string; message: string }
 
-export function SignupForm({ next }: { next: string }) {
+const OFFLINE = 'Sem conexão. Confira a internet e tente de novo.'
+
+/** Pede a conta à função de cadastro. Devolve o motivo quando ela recusa; sem resposta, dá erro. */
+async function requestAccount(login: string, password: string): Promise<Refusal | null> {
+  const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/cadastro`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY! },
+    body: JSON.stringify({ login, password }),
+    signal: AbortSignal.timeout(PATIENCE_MS),
+  })
+  if (response.ok) return null
+  const { error } = (await response.json().catch(() => ({}))) as { error?: Refusal }
+  return error ?? { code: 'unavailable', message: 'Não deu para criar a conta agora. Tente de novo.' }
+}
+
+/** Como na entrada: action, para o envio funcionar mesmo antes de a página acordar. */
+export function SignupForm() {
   const router = useRouter()
   const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
   const [availability, setAvailability] = useState<Availability>(null)
   const [errors, setErrors] = useState<{ login?: string; password?: string; form?: string }>({})
-  const [sending, setSending] = useState(false)
+  /** Login de um envio que ficou sem resposta: a conta pode ter sido criada mesmo assim. */
+  const [unanswered, setUnanswered] = useState<string | null>(null)
 
   const valid = LOGIN_PATTERN.test(login)
   const checked = availability?.login === login ? availability : null
+  // Depois de um envio sem resposta, "em uso" pode ser a própria pessoa: quem responde é o servidor.
+  const taken = checked?.free === false && unanswered !== login
 
   useEffect(() => {
     if (!valid) return
@@ -31,48 +54,57 @@ export function SignupForm({ next }: { next: string }) {
     return () => clearTimeout(timer)
   }, [login, valid])
 
-  async function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
+  async function create(form: FormData) {
+    const username = normalizeHandle(String(form.get('username') ?? ''))
+    const secret = String(form.get('new-password') ?? '')
     const problems: typeof errors = {}
-    if (!valid) problems.login = 'Use de 3 a 20 letras, números ou _.'
-    else if (checked && !checked.free) problems.login = 'Esse login já está em uso.'
-    if (password.length < PASSWORD_MIN) problems.password = `A senha precisa de pelo menos ${PASSWORD_MIN} caracteres.`
-    else if (password.toLowerCase() === login) problems.password = 'A senha não pode ser igual ao login.'
+    if (!LOGIN_PATTERN.test(username)) problems.login = 'Use de 3 a 20 letras, números ou _.'
+    else if (taken) problems.login = 'Esse login já está em uso.'
+    if (secret.length < PASSWORD_MIN) problems.password = `A senha precisa de pelo menos ${PASSWORD_MIN} caracteres.`
+    else if (secret.toLowerCase() === username) problems.password = 'A senha não pode ser igual ao login.'
     setErrors(problems)
     if (problems.login || problems.password) return
 
-    setSending(true)
-    try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_SUPABASE_URL}/functions/v1/cadastro`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', apikey: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY! },
-        body: JSON.stringify({ login, password }),
-      })
-      if (!response.ok) {
-        const { error } = (await response.json().catch(() => ({}))) as { error?: { code: string; message: string } }
-        const message = error?.message ?? 'Não deu para criar a conta agora. Tente de novo.'
-        if (error?.code === 'login_taken' || error?.code === 'invalid_login') setErrors({ login: message })
-        else if (error?.code === 'weak_password') setErrors({ password: message })
-        else setErrors({ form: message })
-        setSending(false)
-        return
-      }
-      const { error } = await createClient().auth.signInWithPassword({ email: loginToEmail(login), password })
-      if (error) {
-        // A conta existe; só a entrada automática falhou.
-        router.replace(`/login?next=${encodeURIComponent('/boas-vindas')}`)
-        return
-      }
-      router.replace(`/boas-vindas${next === '/dashboard' ? '' : `?next=${encodeURIComponent(next)}`}`)
-      router.refresh()
-    } catch {
-      setErrors({ form: 'Sem conexão. Confira a internet e tente de novo.' })
-      setSending(false)
+    const next = safeNext(new URLSearchParams(window.location.search).get('next'))
+    const refusal = await requestAccount(username, secret).catch(() => 'unanswered' as const)
+    if (refusal === 'unanswered') {
+      setUnanswered(username)
+      setErrors({ form: OFFLINE })
+      return
     }
+    const mine = refusal?.code === 'login_taken' && unanswered === username
+    if (refusal && !mine) {
+      const field = refusal.code === 'login_taken' || refusal.code === 'invalid_login' ? 'login' : refusal.code === 'weak_password' ? 'password' : 'form'
+      setErrors({ [field]: refusal.message })
+      return
+    }
+
+    const { error } = await createClient().auth.signInWithPassword({ email: loginToEmail(username), password: secret })
+    if (error && isOffline(error)) {
+      setUnanswered(username)
+      setErrors({ form: OFFLINE })
+      return
+    }
+    if (error && refusal) {
+      // Não era a conta desta pessoa: o login já tinha dono.
+      setErrors({ login: refusal.message })
+      return
+    }
+    if (error) {
+      // A conta existe; só a entrada automática falhou.
+      router.replace(`/login?next=${encodeURIComponent('/boas-vindas')}`)
+      return
+    }
+    router.replace(`/boas-vindas${next === '/dashboard' ? '' : `?next=${encodeURIComponent(next)}`}`)
+    router.refresh()
   }
+  const [, submit, sending] = useActionState(async (_previous: null, form: FormData) => {
+    await create(form)
+    return null
+  }, null)
 
   return (
-    <form onSubmit={submit} noValidate className="flex flex-col gap-2.5">
+    <form action={submit} noValidate className="flex flex-col gap-2.5">
       <Field
         surface="carta"
         label="Login"
@@ -86,7 +118,7 @@ export function SignupForm({ next }: { next: string }) {
           setLogin(normalizeHandle(event.target.value))
           setErrors({})
         }}
-        error={errors.login ?? (checked && !checked.free ? 'Esse login já está em uso.' : null)}
+        error={errors.login ?? (taken ? 'Esse login já está em uso.' : null)}
         hint={checked?.free ? `${login} está livre.` : 'Só você vê. Letras, números ou _.'}
         suffix={
           valid && (

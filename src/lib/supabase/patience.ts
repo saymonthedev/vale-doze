@@ -1,0 +1,17 @@
+/** Sem resposta neste tempo, a tela avisa e oferece tentar de novo, em vez de girar para sempre. */
+export const PATIENCE_MS = 12_000
+/** Foto em internet ruim leva mais. */
+const UPLOAD_PATIENCE_MS = 60_000
+
+function patientFetch(input: RequestInfo | URL, init?: RequestInit) {
+  if (init?.signal) return fetch(input, init)
+  const upload = init?.body instanceof Blob || init?.body instanceof FormData
+  return fetch(input, { ...init, signal: AbortSignal.timeout(upload ? UPLOAD_PATIENCE_MS : PATIENCE_MS) })
+}
+
+/** Opções de todo cliente do Supabase: nenhum pedido fica sem hora para acabar. */
+export const PATIENT = {
+  // Nas consultas, o limite é o da própria biblioteca, que assim sabe que foi desistência e não insiste.
+  db: { timeout: PATIENCE_MS },
+  global: { fetch: patientFetch },
+}

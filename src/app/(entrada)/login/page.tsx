@@ -20,15 +20,9 @@ export default function LoginPage({ searchParams }: PageProps<'/login'>) {
         </Suspense>
       }
     >
-      <Suspense fallback={<LoginForm next="/dashboard" />}>
-        <Form searchParams={searchParams} />
-      </Suspense>
+      <LoginForm />
     </AuthCard>
   )
-}
-
-async function Form({ searchParams }: Pick<PageProps<'/login'>, 'searchParams'>) {
-  return <LoginForm next={safeNext((await searchParams).next)} />
 }
 
 async function SignupLink({ searchParams }: Partial<Pick<PageProps<'/login'>, 'searchParams'>>) {

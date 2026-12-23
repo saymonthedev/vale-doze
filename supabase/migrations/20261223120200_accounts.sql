@@ -236,11 +236,11 @@ begin
     raise exception 'O apelido precisa ter de 2 a 24 caracteres.' using errcode = 'P0001', hint = 'invalid_name';
   end if;
   if v_tag !~ '^[a-z0-9_]{3,20}$' then
-    raise exception 'A tag precisa ter de 3 a 20 letras minúsculas, números ou _.'
+    raise exception 'O nome de usuário precisa ter de 3 a 20 letras minúsculas, números ou _.'
       using errcode = 'P0001', hint = 'invalid_tag';
   end if;
   if not public.tag_available(v_tag) then
-    raise exception 'A tag @% já é de outra pessoa.', v_tag using errcode = 'P0001', hint = 'tag_taken';
+    raise exception 'O nome de usuário @% já é de outra pessoa.', v_tag using errcode = 'P0001', hint = 'tag_taken';
   end if;
   if p_avatar is not null and not private.is_avatar(p_avatar) then
     raise exception 'Não deu para salvar esse avatar.' using errcode = 'P0001', hint = 'invalid_avatar';
@@ -259,7 +259,7 @@ begin
     'display_name', v_profile.display_name, 'avatar', v_profile.avatar);
 exception
   when unique_violation then
-    raise exception 'A tag @% já é de outra pessoa.', v_tag using errcode = 'P0001', hint = 'tag_taken';
+    raise exception 'O nome de usuário @% já é de outra pessoa.', v_tag using errcode = 'P0001', hint = 'tag_taken';
 end;
 $$;
 

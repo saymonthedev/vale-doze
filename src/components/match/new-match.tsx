@@ -262,7 +262,7 @@ function Table({
             key={seat}
             type="button"
             onClick={() => onSeat(seat)}
-            aria-label={member ? `Tirar ${member.display_name}` : `Lugar vazio, dupla de ${SIDE_SUIT[side]}`}
+            aria-label={member ? `Tirar ${member.display_name}` : `${next === seat ? 'Escolha' : 'Vazio'}: lugar na dupla de ${SIDE_SUIT[side]}`}
             className={cn('absolute flex w-[31%] flex-col items-center gap-1 rounded-2xl', SEAT_SPOTS[seat])}
           >
             {member ? (
@@ -322,13 +322,13 @@ function Pick({ member, seat, playing, you, onPick }: { member: Member; seat: nu
         type="button"
         onClick={onPick}
         aria-pressed={seated}
-        className={cn('flex w-full flex-col items-center gap-1.5 rounded-2xl px-1 py-2 text-center transition-[background-color,transform] active:scale-95', seated ? 'bg-felt-700' : 'hover:bg-ivory/5', playing && 'opacity-55')}
+        className={cn('flex w-full flex-col items-center gap-1.5 rounded-2xl px-1 py-2 text-center transition-[background-color,transform] active:scale-95', seated ? 'bg-felt-700' : 'hover:bg-ivory/5')}
       >
         <span className="relative">
-          <PlayerAvatar player={member} online={seated ? undefined : member.online} className={cn('size-15 rounded-full transition-shadow', playing && 'grayscale', seated && (side === 'A' ? 'ring-3 ring-copas' : 'ring-3 ring-ivory'))} />
+          <PlayerAvatar player={member} online={seated ? undefined : member.online} className={cn('size-15 rounded-full transition-shadow', playing && 'opacity-55 grayscale', seated && (side === 'A' ? 'ring-3 ring-copas' : 'ring-3 ring-ivory'))} />
           {seated && <SuitBadge side={side} className="absolute -right-1 -bottom-1" />}
         </span>
-        <span className="w-full truncate text-sm leading-tight">{you ? 'Você' : shortName(member.display_name)}</span>
+        <span className={cn('w-full truncate text-sm leading-tight', playing && 'text-fog')}>{you ? 'Você' : shortName(member.display_name)}</span>
         {playing && <span className="-mt-1 text-xs text-copas-light">jogando</span>}
       </button>
     </li>

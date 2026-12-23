@@ -49,7 +49,7 @@ export function Welcome({ viewer, next }: { viewer: Viewer; next: string }) {
   }
 
   return (
-    <div className="mx-auto grid min-h-dvh max-w-5xl grid-cols-1 content-start gap-x-14 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] lg:grid-cols-[19rem_1fr] lg:items-start lg:pt-14">
+    <main className="mx-auto grid min-h-dvh max-w-5xl grid-cols-1 content-start gap-x-14 px-5 pt-[max(1.25rem,env(safe-area-inset-top))] lg:grid-cols-[19rem_1fr] lg:items-start lg:pt-14">
       <header className="min-w-0 lg:col-start-2">
         <h1 className="type-display text-[2.4rem] lg:text-[3.2rem]">{step === 'retrato' ? 'Monte seu truqueiro' : 'E como te chamam?'}</h1>
         <p className="mt-1.5 text-fog">{step === 'retrato' ? 'É essa cara que todo mundo vai ver quando você pedir truco.' : 'Esse é o nome que vai para o ranking.'}</p>
@@ -103,6 +103,6 @@ export function Welcome({ viewer, next }: { viewer: Viewer; next: string }) {
           </div>
         </form>
       )}
-    </div>
+    </main>
   )
 }

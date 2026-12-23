@@ -8,12 +8,14 @@ import { Button } from '@/components/ui/button'
 import { Notice } from '@/components/ui/feedback'
 import { PASSWORD_MIN, loginToEmail } from '@/lib/auth'
 import { createClient } from '@/lib/supabase/client'
+import { PATIENT } from '@/lib/supabase/patience'
 
 type Errors = { current?: string; next?: string; form?: string }
 
 /** Confere a senha atual em uma sessão à parte, que não toca na que está aberta. */
 async function checkPassword(login: string, password: string) {
   const probe = createStandaloneClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, {
+    ...PATIENT,
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false, storageKey: 'conferir-senha' },
   })
   const { error } = await probe.auth.signInWithPassword({ email: loginToEmail(login), password })
@@ -72,17 +74,17 @@ export function PasswordForm({ login }: { login: string }) {
 
   return (
     <>
-      <dl className="flex items-center justify-between gap-4 rounded-2xl bg-felt-850 px-5 py-4">
-        <div className="min-w-0">
-          <dt className="text-[0.95rem] text-fog">Seu login, que só você vê</dt>
-          <dd className="mt-0.5 truncate type-label text-[1.15rem]">{login}</dd>
-        </div>
+      <div className="flex items-center justify-between gap-4 rounded-2xl bg-felt-850 px-5 py-4">
+        <p className="min-w-0">
+          <span className="block text-[0.95rem] text-fog">Seu login, que só você vê</span>
+          <span className="mt-0.5 block truncate type-label text-[1.15rem]">{login}</span>
+        </p>
         {!open && (
           <Button look="pano" onClick={() => setOpen(true)}>
             Trocar senha
           </Button>
         )}
-      </dl>
+      </div>
       {open && (
         <form onSubmit={save} noValidate className="mt-5 flex flex-col gap-2.5">
           <input type="text" name="username" autoComplete="username" value={login} readOnly hidden />

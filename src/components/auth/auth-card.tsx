@@ -8,9 +8,12 @@ import type { Suit } from '@/lib/avatar/options'
 export function AuthCard({ suit, rank, title, subtitle, children, footer }: { suit: Suit; rank: string; title: string; subtitle: ReactNode; children: ReactNode; footer: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col items-center px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:justify-center">
-      <Link href="/" className="rounded-xl" aria-label="Vale Doze, página inicial">
-        <Logo />
-      </Link>
+      <header>
+        <Link href="/" className="block rounded-xl">
+          <Logo />
+          <span className="sr-only">, página inicial</span>
+        </Link>
+      </header>
       <main className="mt-6 w-full max-w-[25.5rem]">
         <div className="relative">
           {/* As cartas de baixo do monte. */}

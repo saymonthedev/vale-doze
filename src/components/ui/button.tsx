@@ -20,7 +20,7 @@ const looks: Record<Look, string> = {
     'bg-canary text-ink shadow-[0_3px_0_var(--color-canary-dark),0_12px_22px_-14px_rgb(0_0_0/.9)] hover:bg-[#fbd252] active:translate-y-[3px] active:shadow-[0_0_0_var(--color-canary-dark)]',
   pano: 'bg-felt-700 text-ivory shadow-[inset_0_0_0_1px_rgb(251_247_236/.14)] hover:bg-felt-600 active:bg-felt-800',
   liso: 'text-fog hover:bg-ivory/8 hover:text-ivory active:bg-ivory/12',
-  perigo: 'bg-copas/14 text-copas-light shadow-[inset_0_0_0_1px_rgb(255_131_112/.35)] hover:bg-copas/24',
+  perigo: 'bg-copas/14 text-copas-light shadow-[inset_0_0_0_1px_rgb(255_140_122/.35)] hover:bg-copas/24',
   tinta: 'bg-ink text-ivory shadow-[0_3px_0_#000] hover:bg-[#24302a] active:translate-y-[3px] active:shadow-none',
 }
 

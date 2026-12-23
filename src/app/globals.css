@@ -31,9 +31,9 @@
   --color-fog: #afc6ba;
   --color-fog-dim: #84a293;
 
-  --color-copas: #d8382b;
+  --color-copas: #d23428;
   --color-copas-dark: #a4251b;
-  --color-copas-light: #ff8370;
+  --color-copas-light: #ff8c7a;
   --color-canary: #f4c531;
   --color-canary-dark: #c4950f;
   --color-azul: #2f6db5;
@@ -57,18 +57,9 @@
   --animate-varrer: varrer 5.5s ease-in-out 700ms infinite;
   --animate-verso: verso 260ms ease-in 160ms both;
   --animate-frente: frente 380ms var(--ease-carta) 420ms both;
-  --animate-esgotar: esgotar 10s linear both;
   --animate-carimbo: carimbo 360ms var(--ease-ficha) both;
   --animate-cair: cair linear infinite both;
 
-  @keyframes esgotar {
-    from {
-      transform: scaleX(1);
-    }
-    to {
-      transform: scaleX(0);
-    }
-  }
   @keyframes carimbo {
     from {
       opacity: 0;
@@ -218,6 +209,8 @@
     color-scheme: dark;
     -webkit-text-size-adjust: 100%;
     scrollbar-color: var(--color-felt-600) transparent;
+    /* Quem anda pelo teclado não perde o foco atrás do menu ou do botão fixo de baixo. */
+    scroll-padding-block: 1rem 8rem;
   }
 
   body {

@@ -1143,7 +1143,7 @@ begin
       raise exception 'Só quem está jogando pode assumir a marcação.' using errcode = '42501';
     end if;
     if private.member_role(m.group_id, m.scorer_id) is not null and private.is_online(m.scorer_id) then
-      raise exception '% ainda está com o placar aberto. Peça para passar a marcação.',
+      raise exception '% ainda está no aplicativo. Peça para passar a marcação.',
         private.player_name(m.scorer_id)
         using errcode = 'P0001', hint = 'scorer_online';
     end if;
@@ -1331,6 +1331,8 @@ begin
       select jsonb_build_object('id', g.id, 'slug', g.slug, 'name', g.name, 'avatar_path', g.avatar_path)
       from public.groups g where g.id = m.group_id),
     'my_role', private.member_role(m.group_id, v_uid),
+    -- O mesmo critério de claim_scoring: a tela só oferece assumir quando dá para assumir.
+    'scorer_online', private.member_role(m.group_id, m.scorer_id) is not null and private.is_online(m.scorer_id),
     'seats', (
       select jsonb_agg(p.user_id order by p.seat) from public.match_players p where p.match_id = m.id),
     'people', (

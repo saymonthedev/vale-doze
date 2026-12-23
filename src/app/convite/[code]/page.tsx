@@ -33,9 +33,12 @@ export async function generateMetadata({ params }: PageProps<'/convite/[code]'>)
 export default function InvitePage({ params }: PageProps<'/convite/[code]'>) {
   return (
     <div className="flex min-h-dvh flex-col items-center px-4 pt-[max(1.5rem,env(safe-area-inset-top))] pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:justify-center">
-      <Link href="/" className="rounded-xl" aria-label="Vale Doze, página inicial">
-        <Logo />
-      </Link>
+      <header>
+        <Link href="/" className="block rounded-xl">
+          <Logo />
+          <span className="sr-only">, página inicial</span>
+        </Link>
+      </header>
       <main className="mt-8 w-full max-w-[24rem]">
         <div className="relative">
           <span className="absolute inset-0 origin-bottom-left rotate-[2.4deg] rounded-[20px] bg-ivory-300" aria-hidden="true" />

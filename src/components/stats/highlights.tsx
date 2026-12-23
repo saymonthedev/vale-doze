@@ -78,7 +78,7 @@ function HighlightCard({ title, suit, people, value, unit, groupId }: { title: s
           <span className="block text-[0.85rem] leading-tight text-ink-soft">{unit}</span>
         </span>
       </span>
-      <span className="mt-2.5 block truncate type-label text-[1.05rem]">{name}</span>
+      <span className="mt-2.5 line-clamp-2 type-label text-[1.05rem] leading-tight break-words">{name}</span>
     </>
   )
   return (

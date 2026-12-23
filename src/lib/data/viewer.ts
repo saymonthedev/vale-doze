@@ -1,4 +1,5 @@
 import 'server-only'
+import { isAuthRetryableFetchError } from '@supabase/supabase-js'
 import { redirect } from 'next/navigation'
 import { cache } from 'react'
 import { emailToLogin } from '@/lib/auth'
@@ -8,7 +9,8 @@ import type { Viewer } from '@/lib/types'
 /** Quem está usando o aplicativo. O token é conferido; os dados vêm do banco. */
 export const getViewer = cache(async (): Promise<Viewer> => {
   const supabase = await createClient()
-  const { data } = await supabase.auth.getClaims()
+  const { data, error: unreachable } = await supabase.auth.getClaims()
+  if (isAuthRetryableFetchError(unreachable)) throw unreachable
   if (!data?.claims) redirect('/login')
 
   const { data: profile, error } = await supabase

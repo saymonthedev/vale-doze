@@ -23,6 +23,7 @@ export function Watching({
   order,
   entries,
   scorerAway,
+  scorerOnline,
   canClaim,
   store,
   onHistory,
@@ -31,13 +32,17 @@ export function Watching({
   table: Table
   order: Order
   entries: TimelineEntry[]
+  /** Fechou a sala. Pode ter ido só olhar outra tela. */
   scorerAway: boolean
+  /** Ainda está no aplicativo. */
+  scorerOnline: boolean
   canClaim: boolean
   store: RoomStore
   onHistory: () => void
 }) {
   const scorer = table.person(match.scorer_id)
   const [busy, setBusy] = useState(false)
+  const gone = scorerAway && !scorerOnline
 
   async function claim() {
     setBusy(true)
@@ -53,9 +58,9 @@ export function Watching({
       <div className="flex min-h-12 items-center gap-3 rounded-2xl bg-felt-850 px-3 py-2">
         <PlayerAvatar player={scorer} online={!scorerAway} className="size-9" />
         <p className="min-w-0 flex-1 text-[0.95rem] leading-snug">
-          <strong className="type-label">{scorer.display_name}</strong> {scorerAway ? 'marca, mas saiu do ar.' : 'está marcando. Você assiste ao vivo.'}
+          <strong className="type-label">{scorer.display_name}</strong> {gone ? 'marca, mas saiu do ar.' : scorerAway ? 'marca, mas fechou o placar por enquanto.' : 'está marcando. Você assiste ao vivo.'}
         </p>
-        {scorerAway && canClaim && (
+        {gone && canClaim && (
           <Button size="sm" loading={busy} onClick={claim}>
             Assumir
           </Button>
