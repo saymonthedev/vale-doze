@@ -11,15 +11,19 @@ const PLAYER = 'id, tag, display_name, avatar'
 
 /** Os grupos de quem está navegando, com participantes e quem está online agora. */
 export const getMyGroups = cache(async (): Promise<Group[]> => {
-  const [supabase, viewer] = await Promise.all([createClient(), getViewer()])
-  const { data, error } = await supabase
-    .from('groups')
-    .select(
-      `id, slug, name, avatar_path, created_at, creator:profiles!created_by(display_name),
-       group_members!inner(role, joined_at, left_at, profiles!inner(${PLAYER}, user_presence(online, last_seen_at)))`,
-    )
-    .is('group_members.left_at', null)
-    .order('name')
+  const supabase = await createClient()
+  // As duas consultas vão juntas: quase toda tela espera por esta lista antes de pedir o resto.
+  const [viewer, { data, error }] = await Promise.all([
+    getViewer(),
+    supabase
+      .from('groups')
+      .select(
+        `id, slug, name, avatar_path, created_at, creator:profiles!created_by(display_name),
+         group_members!inner(role, joined_at, left_at, profiles!inner(${PLAYER}, user_presence(online, last_seen_at)))`,
+      )
+      .is('group_members.left_at', null)
+      .order('name'),
+  ])
   if (error) throw error
 
   const now = Date.now()
