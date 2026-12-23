@@ -13,6 +13,8 @@ const HEARTBEAT_MS = 30_000
 const WARMUP_MS = [4_000, 10_000]
 /** Rede que não deixa abrir o canal: sem ele, os placares vêm destas conferências. */
 const POLL_MS = 10_000
+/** Avisos que chegam juntos viram uma atualização só. */
+const GATHER_MS = 350
 
 type GroupRef = { id: string; slug: string; name: string }
 type MatchStarted = { id: string; number: number; name: string | null; by: string; players: string[] }
@@ -26,11 +28,11 @@ type GroupChanged = { deleted?: boolean; erased?: number; all?: boolean; by?: st
 export function LiveConnection({ viewerId, groups, liveIds }: { viewerId: string; groups: GroupRef[]; liveIds: string[] }) {
   const router = useRouter()
   const pathname = usePathname()
-  const pending = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const pending = useRef<{ due: number; timer: ReturnType<typeof setTimeout> } | null>(null)
   const checking = useRef<ReturnType<typeof setTimeout> | null>(null)
   const stale = useRef(false)
 
-  const refresh = useEffectEvent((room = false) => {
+  const refresh = useEffectEvent(({ room = false, now = false } = {}) => {
     // Na sala, o placar tem canal próprio.
     if (!room && pathname.startsWith('/partida/')) return
     // Sem internet, atualizar trocaria a tela pela página de erro do navegador.
@@ -38,12 +40,18 @@ export function LiveConnection({ viewerId, groups, liveIds }: { viewerId: string
       stale.current = true
       return
     }
-    if (pending.current) return
-    pending.current = setTimeout(() => {
+    const delay = now ? 0 : GATHER_MS
+    const due = Date.now() + delay
+    if (pending.current) {
+      if (pending.current.due <= due) return
+      clearTimeout(pending.current.timer)
+    }
+    const timer = setTimeout(() => {
       pending.current = null
       if (navigator.onLine) router.refresh()
       else stale.current = true
-    }, 350)
+    }, delay)
+    pending.current = { due, timer }
   })
 
   /**
@@ -66,7 +74,8 @@ export function LiveConnection({ viewerId, groups, liveIds }: { viewerId: string
 
   const matchChanged = useEffectEvent((patch: MatchPatch) => {
     patchMatch(patch)
-    if (patch.status !== 'in_progress') refresh()
+    // Terminou: quem está olhando o ranking vê a mudança na hora.
+    if (patch.status !== 'in_progress') refresh({ now: true })
   })
 
   const matchStarted = useEffectEvent((groupName: string, match: MatchStarted) => {
@@ -83,9 +92,9 @@ export function LiveConnection({ viewerId, groups, liveIds }: { viewerId: string
 
   /** Os números mudam na frente da pessoa, então conta por quê. A sala aberta pode ser de uma que sumiu. */
   const matchesErased = useEffectEvent((groupName: string, { erased = 1, all, by, by_name }: GroupChanged) => {
-    if (by === viewerId) return refresh()
+    if (by === viewerId) return refresh({ now: true })
     toast(`${by_name} apagou ${all ? 'o histórico' : plural(erased, 'partida', 'partidas')}`, { description: groupName })
-    refresh(true)
+    refresh({ room: true, now: true })
   })
 
   /** O grupo acabou para esta pessoa: sai das telas dele antes que elas fiquem vazias. */
