@@ -27,7 +27,7 @@ create type public.hand_kind as enum ('normal', 'eleven', 'iron');
 create type public.match_event_type as enum (
   'match_started',
   'hand_won',
-  'hand_amended',
+  'hand_fixed',
   'hand_tied',
   'trick_recorded',
   'raise_called',
@@ -125,8 +125,32 @@ create table public.group_members (
   primary key (group_id, user_id)
 );
 create index group_members_user_idx on public.group_members (user_id) where left_at is null;
+-- Todo grupo com gente dentro tem um líder. O índice garante que não há dois; a checagem no
+-- fim de cada transação garante que não falta.
 create unique index group_members_single_owner_idx
   on public.group_members (group_id) where role = 'owner' and left_at is null;
+
+create function private.assert_group_has_leader()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  if exists (select 1 from public.group_members
+             where group_id = new.group_id and left_at is null)
+    and not exists (select 1 from public.group_members
+                    where group_id = new.group_id and left_at is null and role = 'owner') then
+    raise exception 'Todo grupo precisa de um líder.' using errcode = '23514';
+  end if;
+  return null;
+end;
+$$;
+
+create constraint trigger group_members_has_leader
+  after insert or update on public.group_members
+  deferrable initially deferred
+  for each row execute function private.assert_group_has_leader();
 
 create table public.group_invites (
   id uuid primary key default gen_random_uuid(),
@@ -161,6 +185,12 @@ create table public.matches (
   score_a smallint not null default 0 check (score_a between 0 and 12),
   score_b smallint not null default 0 check (score_b between 0 and 12),
   winner public.team_side,
+
+  -- Mãos já marcadas, em ordem: A3 é uma mão de 3 da dupla A, E é uma mão empatada, e = é
+  -- um placar corrigido à mão, que fecha para ajuste o que veio antes dele.
+  hands text[] not null default '{}' check (hands <@ array['E', '=',
+    'A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'A8', 'A9', 'A10', 'A11', 'A12',
+    'B1', 'B2', 'B3', 'B4', 'B5', 'B6', 'B7', 'B8', 'B9', 'B10', 'B11', 'B12']),
 
   -- Mão em andamento
   hand_number integer not null default 1 check (hand_number >= 1),
@@ -201,9 +231,11 @@ create table public.matches (
     end
   )
 );
-comment on column public.matches.leader_id is 'Quem abriu a sala. Pode cancelar a partida.';
+comment on column public.matches.leader_id is 'Quem criou a partida. Pode cancelá-la.';
 comment on column public.matches.scorer_id is
-  'Única pessoa que marca os pontos. Começa sendo quem abriu a sala; as outras só assistem.';
+  'Única pessoa que marca os pontos. Começa sendo quem criou a partida; as outras só assistem.';
+comment on column public.matches.hand_number is
+  'Sai sempre da lista de mãos: corrigir, apagar ou trocar uma mão de dupla acerta a ordem sozinho.';
 comment on column public.matches.first_dealer is
   'Cadeira do pé na mão 1. O pé de qualquer mão é (first_dealer + hand_number - 1) % 4, e o mão é a cadeira seguinte.';
 comment on column public.matches.hand_tricks is 'Rodadas já jogadas na mão atual: A, B ou E (empate).';

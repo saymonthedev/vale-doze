@@ -15,7 +15,7 @@ async function roleOf(group: Group, player: Player) {
 }
 
 describe('grupos', () => {
-  it('nasce com identificador único, quem criou como dono e um convite pronto', async () => {
+  it('nasce com identificador único, quem criou como líder e um convite pronto', async () => {
     const [one, two] = await Promise.all([
       newGroup([people[0]], 'Truco do Zé & Cia'),
       newGroup([people[0]], 'Truco do Zé & Cia'),
@@ -52,9 +52,8 @@ describe('grupos', () => {
     expect(await call(newClient(), 'get_invite', { p_code: 'AAAAAAAA' })).toBeNull()
   })
 
-  it('trocar o convite derruba o anterior, e só quem administra troca', async () => {
+  it('trocar o convite derruba o anterior', async () => {
     const group = await newGroup(people.slice(0, 2))
-    expect((await refusal(call(people[1].client, 'renew_invite', { p_group_id: group.id }))).code).toBe('42501')
     const renewed = await call(people[0].client, 'renew_invite', { p_group_id: group.id, p_valid_for_hours: 24 })
     expect((await refusal(call(people[2].client, 'join_group', { p_code: group.code }))).hint).toBe('invalid_invite')
     await call(people[2].client, 'join_group', { p_code: renewed.code })
@@ -78,25 +77,46 @@ describe('grupos', () => {
     await remove(admin, other)
     expect(await roleOf(group, other)).toBeNull()
 
-    // Passar o grupo adiante: continua existindo um único dono.
+    // Passar a liderança: continua existindo um único líder.
     await setRole(owner, member, 'owner')
     expect(await roleOf(group, member)).toBe('owner')
     expect(await roleOf(group, owner)).toBe('admin')
   })
 
-  it('quando o dono sai, o grupo passa para quem administra', async () => {
-    const [owner, member, admin] = people
-    const group = await newGroup([owner, member, admin])
-    await call(owner.client, 'set_member_role', { p_group_id: group.id, p_user_id: admin.id, p_role: 'admin' })
-    await call(owner.client, 'leave_group', { p_group_id: group.id })
-    expect(await roleOf(group, admin)).toBe('owner')
-    expect(await roleOf(group, owner)).toBeNull()
+  it('o líder só sai depois de escolher quem lidera no lugar', async () => {
+    const [leader, member, heir, outsider] = people
+    const group = await newGroup([leader, member, heir])
+    const leave = (who: Player, next?: Player) =>
+      call(who.client, 'leave_group', { p_group_id: group.id, ...(next ? { p_new_leader: next.id } : {}) })
 
-    // Grupo esvaziado não fica sem dono para sempre.
-    await call(admin.client, 'leave_group', { p_group_id: group.id })
-    await call(member.client, 'leave_group', { p_group_id: group.id })
-    await call(admin.client, 'join_group', { p_code: group.code })
-    expect(await roleOf(group, admin)).toBe('owner')
+    for (const next of [undefined, leader, outsider]) {
+      expect((await refusal(leave(leader, next))).hint).toBe('leader_required')
+    }
+    expect(await roleOf(group, leader)).toBe('owner')
+
+    await leave(leader, heir)
+    expect(await roleOf(group, heir)).toBe('owner')
+    expect(await roleOf(group, leader)).toBeNull()
+
+    // Quem não lidera sai quando quiser. Sobrou só o líder: não tem para quem passar.
+    await leave(member)
+    expect(await roleOf(group, member)).toBeNull()
+    expect((await refusal(leave(heir))).hint).toBe('last_member')
+    await call(heir.client, 'delete_group', { p_group_id: group.id, p_name: 'Truco de Sexta' })
+  })
+
+  it('qualquer participante convida, e só o líder troca um código que está valendo', async () => {
+    const [leader, member, guest] = people
+    const group = await newGroup([leader, member])
+    const { data } = await member.client.from('group_invites').select('code').eq('group_id', group.id).is('revoked_at', null).single()
+    expect(data!.code).toBe(group.code)
+    await call(guest.client, 'join_group', { p_code: data!.code })
+
+    expect((await refusal(call(member.client, 'renew_invite', { p_group_id: group.id }))).code).toBe('42501')
+    // Venceu: ninguém precisa esperar o líder para voltar a convidar.
+    await db`update public.group_invites set expires_at = now() - interval '1 minute' where code = ${group.code}`
+    const fresh = await call(member.client, 'renew_invite', { p_group_id: group.id })
+    expect(await call(people[3].client, 'join_group', { p_code: fresh.code })).toMatchObject({ slug: group.slug, already_member: false })
   })
 
   it('não deixa sair nem remover no meio da partida', async () => {
@@ -116,18 +136,95 @@ describe('grupos', () => {
   })
 })
 
+const TABLES = [
+  'groups',
+  'group_members',
+  'group_invites',
+  'matches',
+  'match_teams',
+  'match_players',
+  'match_events',
+  'player_match_results',
+  'player_statistics',
+]
+
+describe('líder do grupo', () => {
+  const settings = (group: Group) => ({
+    p_group_id: group.id,
+    p_name: 'Nome trocado',
+    p_avatar_path: null,
+    p_members_can_create_matches: false,
+  })
+
+  it('só o líder mexe nas configurações: nem admin, nem quem é de fora', async () => {
+    const [leader, admin, member, outsider] = people
+    const group = await newGroup([leader, admin, member])
+    await call(leader.client, 'set_member_role', { p_group_id: group.id, p_user_id: admin.id, p_role: 'admin' })
+
+    for (const player of [admin, member]) {
+      const attempts = await Promise.all([
+        refusal(call(player.client, 'update_group', settings(group))),
+        refusal(call(player.client, 'set_member_role', { p_group_id: group.id, p_user_id: leader.id, p_role: 'member' })),
+        refusal(call(player.client, 'delete_group', { p_group_id: group.id, p_name: 'Truco de Sexta' })),
+      ])
+      for (const { code, message } of attempts) {
+        expect(code).toBe('42501')
+        expect(message).toBe('Só o líder do grupo pode fazer isso.')
+      }
+    }
+    expect((await refusal(call(outsider.client, 'update_group', settings(group)))).hint).toBe('group_not_found')
+    expect((await refusal(call(outsider.client, 'delete_group', { p_group_id: group.id, p_name: 'Truco de Sexta' }))).hint).toBe(
+      'group_not_found',
+    )
+
+    await call(leader.client, 'update_group', settings(group))
+    const { data } = await member.client.from('groups').select('name, members_can_create_matches').eq('id', group.id).single()
+    expect(data).toEqual({ name: 'Nome trocado', members_can_create_matches: false })
+
+    // As configurações acompanham a liderança.
+    await call(leader.client, 'set_member_role', { p_group_id: group.id, p_user_id: member.id, p_role: 'owner' })
+    expect((await refusal(call(leader.client, 'update_group', settings(group)))).code).toBe('42501')
+    await call(member.client, 'update_group', { ...settings(group), p_name: 'Sob nova direção' })
+  })
+
+  it('nenhum grupo com gente fica sem líder, nem mexendo direto no banco', async () => {
+    const group = await newGroup(people.slice(0, 2))
+    await expect(
+      db`update public.group_members set role = 'member' where group_id = ${group.id} and user_id = ${people[0].id}`,
+    ).rejects.toThrow('Todo grupo precisa de um líder.')
+    await expect(
+      db`update public.group_members set role = 'owner' where group_id = ${group.id} and user_id = ${people[1].id}`,
+    ).rejects.toThrow('group_members_single_owner_idx')
+  })
+
+  it('excluir leva junto tudo que é do grupo, e nada dos outros', async () => {
+    const [group, neighbour] = await Promise.all([
+      newGroup(people.slice(0, 4), 'Vai Acabar'),
+      newGroup(people.slice(0, 4), 'Fica de Pé'),
+    ])
+    const live = await Table.open(group, people.slice(0, 4))
+    await (await Table.open(neighbour, people.slice(0, 4))).finish('B', 7)
+    const remove = (name: string) => call(people[0].client, 'delete_group', { p_group_id: group.id, p_name: name })
+
+    expect((await refusal(remove('Vai Acabar'))).hint).toBe('live_match')
+    await live.finish('A', 3)
+    expect((await refusal(remove('Vai'))).hint).toBe('name_mismatch')
+    await remove(' vai  acabar ')
+
+    for (const name of TABLES) {
+      const column = name === 'groups' ? 'id' : 'group_id'
+      const [gone] = await db`select count(*)::int as total from public.${db(name)} where ${db(column)} = ${group.id}`
+      const [kept] = await db`select count(*)::int as total from public.${db(name)} where ${db(column)} = ${neighbour.id}`
+      expect(gone.total, name).toBe(0)
+      expect(kept.total, name).toBeGreaterThan(0)
+    }
+    expect((await refusal(call(people[5].client, 'join_group', { p_code: group.code }))).hint).toBe('invalid_invite')
+    const profile = await call(people[0].client, 'player_profile', { p_tag: people[0].login })
+    expect(profile.groups.map((entry: { group: { id: string } }) => entry.group.id)).not.toContain(group.id)
+  })
+})
+
 describe('isolamento entre grupos', () => {
-  const TABLES = [
-    'groups',
-    'group_members',
-    'group_invites',
-    'matches',
-    'match_teams',
-    'match_players',
-    'match_events',
-    'player_match_results',
-    'player_statistics',
-  ]
 
   it('quem é de fora não lê nada, em nenhuma tabela', async () => {
     const group = await newGroup(people.slice(0, 4))
@@ -176,16 +273,20 @@ describe('isolamento entre grupos', () => {
 describe('foto do grupo', () => {
   const photo = new Blob([new Uint8Array([82, 73, 70, 70])], { type: 'image/webp' })
 
-  it('só quem administra envia, e só na pasta do próprio grupo', async () => {
-    const [owner, member, outsider] = people
-    const group = await newGroup([owner, member])
+  it('só o líder envia, e só na pasta do próprio grupo', async () => {
+    const [owner, admin, member, outsider] = people
+    const group = await newGroup([owner, admin, member])
+    await call(owner.client, 'set_member_role', { p_group_id: group.id, p_user_id: admin.id, p_role: 'admin' })
     const path = `groups/${group.id}/capa.webp`
 
     expect((await owner.client.storage.from('avatars').upload(path, photo)).error).toBeNull()
-    for (const player of [member, outsider]) {
+    for (const player of [admin, member, outsider]) {
       const { error } = await player.client.storage.from('avatars').upload(`groups/${group.id}/x.webp`, photo)
       expect(error).not.toBeNull()
+      await player.client.storage.from('avatars').remove([path])
     }
+    const [{ total }] = await db`select count(*)::int as total from storage.objects where name = ${path}`
+    expect(total).toBe(1)
     expect((await owner.client.storage.from('avatars').upload('solto.webp', photo)).error).not.toBeNull()
 
     const update = (avatarPath: string | null) =>
@@ -197,5 +298,11 @@ describe('foto do grupo', () => {
       })
     await update(path)
     await refusal(update('groups/outro/capa.webp'))
+
+    // Grupo excluído: a foto que sobrou pode ser limpa.
+    await call(owner.client, 'delete_group', { p_group_id: group.id, p_name: 'Novo nome' })
+    await owner.client.storage.from('avatars').remove([path])
+    const [left] = await db`select count(*)::int as total from storage.objects where name = ${path}`
+    expect(left.total).toBe(0)
   })
 })

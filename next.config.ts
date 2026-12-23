@@ -5,13 +5,16 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   poweredByHeader: false,
+  devIndicators: false,
   turbopack: {
     rules: {
       '*.css': { loaders: ['@tailwindcss/turbopack'], as: '*.css' },
     },
   },
+  agentRules: false,
   experimental: {
-    optimizePackageImports: ['@phosphor-icons/react'],
+    agentUpgrade: false,
+    optimizePackageImports: ['@phosphor-icons/react/dist/ssr'],
   },
   async headers() {
     return [

@@ -63,6 +63,44 @@ describe('dashboard do grupo', () => {
     expect(data.players[0].user_id).toBe(bia.id)
   })
 
+  it('mede forma recente, partidas apertadas e parcerias para a carta do jogador', async () => {
+    const data = await board()
+    expect(rowOf(data, ana)).toMatchObject({
+      recent_matches: 4,
+      recent_wins: 2,
+      close_matches: 1, // só o 12 a 9
+      close_wins: 1,
+      partners: 2, // Bia (2 de 3) e Caio (0 de 1): média de 3/5 e 1/3
+      partner_rate: 0.4667,
+      raises: 0,
+      raises_faced: 0,
+    })
+    expect(rowOf(data, caio)).toMatchObject({ close_matches: 1, close_wins: 0, partners: 2 })
+    expect(rowOf(data, eva)).toMatchObject({ recent_matches: 1, close_matches: 0, partners: 1, partner_rate: 0.6667 })
+  })
+
+  it('conta os trucos pedidos, os que fizeram correr e os encarados, sem os desfeitos', async () => {
+    const four = await newPlayers(4)
+    const house = await newGroup(four, 'Mesa do truco')
+    const table = await Table.open(house, four)
+    await table.act('call_raise', 'A')
+    await table.act('fold_raise') // B correu
+    await table.act('call_raise', 'B')
+    await table.act('counter_raise') // A pediu seis
+    await table.act('accept_raise')
+    await table.act('win_hand', 'A')
+    await table.act('call_raise', 'A')
+    await table.act('undo') // não aconteceu
+    await table.finish('A', 4)
+    const data = await call(four[0].client, 'group_dashboard', { p_group_id: house.id })
+    for (const player of [four[0], four[2]]) {
+      expect(rowOf(data, player)).toMatchObject({ raises: 2, raises_won: 1, raises_faced: 1, raises_held: 1 })
+    }
+    for (const player of [four[1], four[3]]) {
+      expect(rowOf(data, player)).toMatchObject({ raises: 1, raises_won: 0, raises_faced: 2, raises_held: 1 })
+    }
+  })
+
   it('reconhece a mesma dupla em qualquer cadeira e qualquer lado', async () => {
     const data = await board()
     const duo = (one: Player, two: Player) => data.duos.find((row: Json) => row.duo_key === duoKey(one, two))
@@ -126,6 +164,13 @@ describe('perfil do jogador', () => {
     expect(byGroup).toEqual({ [group.id]: 4, [other.id]: 1 })
     expect(profile.partners[0]).toMatchObject({ user_id: bia.id, matches: 3, wins: 2 })
     expect(profile.results).toHaveLength(5)
+  })
+
+  it('mostra o retrospecto entre quem olha e o jogador', async () => {
+    const seen = await call(bia.client, 'player_profile', { p_tag: ana.login })
+    expect(seen.versus).toEqual({ against: { matches: 2, wins: 1 }, together: { matches: 3, wins: 2 } })
+    const mine = await call(ana.client, 'player_profile', { p_tag: ana.login })
+    expect(mine.versus).toBeNull()
   })
 
   it('quem não está no outro grupo não vê as partidas de lá', async () => {

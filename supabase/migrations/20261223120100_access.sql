@@ -171,32 +171,54 @@ on conflict (id) do update
       file_size_limit = excluded.file_size_limit,
       allowed_mime_types = excluded.allowed_mime_types;
 
+-- O grupo a que o caminho pertence. Nulo quando o caminho não segue o padrão.
+create function private.group_of_photo(p_path text)
+returns uuid
+language sql
+immutable
+set search_path = ''
+as $$
+  select case
+    when p_path ~ '^groups/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/[A-Za-z0-9_-]+\.(webp|jpg|png)$'
+    then split_part(p_path, '/', 2)::uuid
+  end;
+$$;
+
 create function private.can_write_group_photo(p_path text)
 returns boolean
-language plpgsql
+language sql
 stable
 security definer
 set search_path = ''
 as $$
-begin
-  if p_path !~ '^groups/[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/[A-Za-z0-9_-]+\.(webp|jpg|png)$' then
-    return false;
-  end if;
-  return private.is_group_admin(split_part(p_path, '/', 2)::uuid, (select auth.uid()));
-end;
+  select coalesce(
+    private.member_role(private.group_of_photo(p_path), (select auth.uid())) = 'owner', false);
 $$;
 
-create policy "Ler as fotos dos grupos que administro" on storage.objects
-  for select to authenticated
-  using (bucket_id = 'avatars' and private.can_write_group_photo(name));
+-- Também libera a foto que sobrou de um grupo excluído: ninguém mais usa, e quem excluiu limpa.
+create function private.can_clean_group_photo(p_path text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = ''
+as $$
+  select private.can_write_group_photo(p_path)
+    or (private.group_of_photo(p_path) is not null
+      and not exists (select 1 from public.groups where id = private.group_of_photo(p_path)));
+$$;
 
-create policy "Enviar foto dos grupos que administro" on storage.objects
+create policy "Ler as fotos dos grupos que lidero" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'avatars' and private.can_clean_group_photo(name));
+
+create policy "Enviar foto dos grupos que lidero" on storage.objects
   for insert to authenticated
   with check (bucket_id = 'avatars' and private.can_write_group_photo(name));
 
-create policy "Apagar foto dos grupos que administro" on storage.objects
+create policy "Apagar foto dos grupos que lidero" on storage.objects
   for delete to authenticated
-  using (bucket_id = 'avatars' and private.can_write_group_photo(name));
+  using (bucket_id = 'avatars' and private.can_clean_group_photo(name));
 
 -- ---------------------------------------------------------------------------
 
@@ -205,5 +227,6 @@ grant execute on function
   private.my_group_ids(),
   private.visible_profile_ids(),
   private.can_access_topic(text),
-  private.can_write_group_photo(text)
+  private.can_write_group_photo(text),
+  private.can_clean_group_photo(text)
 to authenticated;

@@ -56,14 +56,14 @@ describe('ao vivo', () => {
     expect(status).toBe('SUBSCRIBED')
 
     await table.act('win_hand', 'A')
-    await table.act('amend_hand', 'A', 2)
+    await table.act('fix_hand', 'A', 2)
     expect(await until(() => received.length >= 2)).toBe(true)
     expect(received.map((payload) => payload.match.score_a)).toEqual([1, 2])
     expect(received[1].match).toEqual(table.state)
-    expect(received[1].events[0]).toMatchObject({ type: 'hand_amended', actor_id: players[0].id })
+    expect(received[1].events[0]).toMatchObject({ type: 'hand_fixed', actor_id: players[0].id })
   })
 
-  it('o grupo inteiro fica sabendo que o placar mudou e que abriu sala nova', async () => {
+  it('o grupo inteiro fica sabendo que o placar mudou e que começou outra partida', async () => {
     const events: string[] = []
     await join(players[2], `group:${group.id}`, (channel) =>
       channel
@@ -74,6 +74,17 @@ describe('ao vivo', () => {
     table = await Table.open(group, players)
     expect(await until(() => events.includes('match_started'))).toBe(true)
     expect(events).toContain('match 2x12')
+  })
+
+  it('avisa todo mundo quando o líder exclui o grupo', async () => {
+    const doomed = await newGroup(players.slice(0, 2), 'Dura Pouco')
+    const received: Json[] = []
+    await join(players[1], `group:${doomed.id}`, (channel) =>
+      channel.on('broadcast', { event: 'group' }, ({ payload }) => received.push(payload)),
+    )
+    await call(players[0].client, 'delete_group', { p_group_id: doomed.id, p_name: 'Dura Pouco' })
+    expect(await until(() => received.length > 0)).toBe(true)
+    expect(received[0]).toMatchObject({ deleted: true, by: players[0].id })
   })
 
   it('quem é de fora do grupo não entra em canal nenhum', async () => {

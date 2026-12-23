@@ -44,7 +44,7 @@ describe('abrir a sala', () => {
     const one = await Table.open(group, players.slice(0, 4))
     const two = await Table.open(group, players.slice(4, 8))
     await Promise.all([one.act('win_hand', 'A'), two.act('win_hand', 'B')])
-    await Promise.all([one.act('amend_hand', 'A', 3), two.act('win_hand', 'B')])
+    await Promise.all([one.act('fix_hand', 'A', 3), two.act('win_hand', 'B')])
     await Promise.all([one.refresh(), two.refresh()])
     expect(one.score).toEqual([3, 0])
     expect(two.score).toEqual([0, 2])
@@ -129,7 +129,7 @@ describe('quem marca', () => {
     table = await Table.open(group, players.slice(0, 4))
   })
 
-  it('só quem abriu a sala: parceiro, adversário, plateia e dono do grupo assistem', async () => {
+  it('só quem abriu a sala: parceiro, adversário, plateia e líder do grupo assistem', async () => {
     const mine = await Table.open(group, players.slice(4, 8), { by: players[5] })
     for (const viewer of [players[4], players[6], players[0], players[1]]) {
       const error = await refusal(

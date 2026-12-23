@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { Table, call, db, newGroup, newPlayers, refusal, type Group, type Player, type Side } from './helpers'
 
-// Cada teste joga em uma mesa nova. Cadeiras: 0 e 2 são a dupla A, 1 e 3 a dupla B.
+// Cada teste joga uma partida nova. Cadeiras: 0 e 2 são a dupla A, 1 e 3 a dupla B.
 let players: Player[]
 let group: Group
 let table: Table
@@ -237,101 +237,191 @@ describe('mão e pé', () => {
     expect(other.dealer).toBe(3)
   })
 
-  it('marcar um truco de 1 em 1 conta como uma mão só', async () => {
-    await table.act('win_hand', 'A')
-    await table.act('amend_hand', 'A', 2)
-    await table.act('amend_hand', 'A', 3)
-    expect(table.score).toEqual([3, 0])
-    expect(table.state.hand.number).toBe(2)
-    expect(table.dealer).toBe(1)
-    expect(table.state.last_hand).toEqual({ number: 1, side: 'A', value: 3 })
+  it('marcou, já é a próxima mão', async () => {
+    for (const [index, side] of (['A', 'B', 'B', 'A', 'B'] as const).entries()) {
+      await table.act('win_hand', side)
+      expect(table.state.hand).toMatchObject({ number: index + 2, dealer: (index + 1) % 4, stake: 1 })
+    }
+    expect(table.hands).toEqual(['A1', 'B1', 'B1', 'A1', 'B1'])
+  })
 
+  it.each([
+    ['1 toque é uma mão', 1, 1],
+    ['2 toques são duas mãos de 1: alguém esqueceu de marcar a anterior', 2, 2],
+    ['3 toques são um truco', 3, 1],
+    ['4 toques são um truco e a mão esquecida', 4, 2],
+    ['5 toques são um truco e duas de 1', 5, 3],
+    ['6 toques são uma seizada', 6, 1],
+    ['7 toques são um seis e mais uma', 7, 2],
+    ['9 toques são um nove', 9, 1],
+    ['11 toques são um nove e duas de 1', 11, 3],
+  ])('somando de 1 em 1, %s', async (_, taps, hands) => {
+    await table.taps('B', taps)
+    expect(table.score).toEqual([0, taps])
+    expect(table.hands).toEqual([`B${taps}`])
+    expect(table.state.hand.number).toBe(1 + hands)
+    expect(table.dealer).toBe(hands % 4)
     // A mão seguinte, de quem for, anda uma cadeira.
-    await table.act('win_hand', 'A')
-    expect(table.score).toEqual([4, 0])
-    expect(table.dealer).toBe(2)
+    if (taps < 11) {
+      await table.act('win_hand', 'A')
+      expect(table.dealer).toBe((hands + 1) % 4)
+    }
   })
 
   it('dá o mesmo resultado que marcar o valor direto', async () => {
-    await table.act('win_hand', 'B')
-    for (let value = 2; value <= 6; value++) await table.act('amend_hand', 'B', value)
-    const oneByOne = { score: table.score, hand: table.state.hand }
+    await table.taps('B', 6)
+    const oneByOne = { score: table.score, hands: table.hands, hand: table.state.hand }
 
     await call(players[0].client, 'cancel_match', { p_match_id: table.id })
     const direct = await Table.open(group, players)
     await direct.act('set_stake', null, 6)
     await direct.act('win_hand', 'B')
-    expect({ score: direct.score, hand: direct.state.hand }).toEqual(oneByOne)
+    expect({ score: direct.score, hands: direct.hands, hand: direct.state.hand }).toEqual(oneByOne)
+  })
+
+  it('a mão esquecida pode ter sido da outra dupla', async () => {
+    await table.act('win_hand', 'B')
+    await table.act('win_hand', 'A')
+    expect(table.score).toEqual([1, 1])
+    expect(table.dealer).toBe(2)
   })
 
   it('passar por 11 de 1 em 1 não abre a mão de onze no meio da contagem', async () => {
     await table.startAt(9, 4)
-    await table.act('win_hand', 'A')
-    await table.act('amend_hand', 'A', 2)
+    await table.taps('A', 2)
     expect(table.state.hand.kind).toBe('eleven')
-    await table.act('amend_hand', 'A', 3)
+    await table.act('fix_hand', 'A', 3)
     expect(table.state).toMatchObject({ status: 'finished', winner: 'A', score_a: 12, score_b: 4 })
   })
 
   it('perder a mão de onze marcando de 1 em 1 também funciona', async () => {
     await table.startAt(11, 4)
     const dealer = table.dealer
-    await table.act('win_hand', 'B')
-    await table.act('amend_hand', 'B', 2)
-    await table.act('amend_hand', 'B', 3)
+    await table.taps('B', 3)
     expect(table.score).toEqual([11, 7])
     expect(table.dealer).toBe((dealer + 1) % 4)
   })
+})
 
-  it('a última mão também pode ser corrigida para menos', async () => {
+describe('quem marca também erra', () => {
+  it('ponto na dupla errada: um toque passa para a outra, e a ordem não muda', async () => {
+    await table.act('win_hand', 'A')
+    await table.act('win_hand', 'A')
+    const { events } = await table.act('fix_hand', 'B', 1)
+    expect(table.score).toEqual([1, 1])
+    expect(table.hands).toEqual(['A1', 'B1'])
+    expect(table.state.hand).toMatchObject({ number: 3, dealer: 2 })
+    expect(events[0]).toMatchObject({ type: 'hand_fixed', side: 'B', hand_number: 2, details: { position: 2, from: 'A1', to: 'B1' } })
+  })
+
+  it('o truco inteiro também troca de dupla', async () => {
+    await table.act('call_raise', 'A')
+    await table.act('accept_raise')
+    await table.act('win_hand', 'A')
+    await table.act('fix_hand', 'B', 3)
+    expect(table.score).toEqual([0, 3])
+    expect(table.dealer).toBe(1)
+  })
+
+  it('tirar de uma e dar para a outra dá no mesmo, em qualquer ordem', async () => {
+    await table.act('win_hand', 'A')
+    await table.act('remove_point', 'A')
+    expect(table.dealer).toBe(0)
+    await table.act('win_hand', 'B')
+    expect([table.score, table.dealer]).toEqual([[0, 1], 1])
+
+    // Primeiro marcou na certa, depois tirou da errada.
+    await table.act('win_hand', 'B')
+    await table.act('win_hand', 'A')
+    await table.act('remove_point', 'B')
+    expect([table.score, table.dealer]).toEqual([[1, 1], 2])
+    expect(table.hands).toEqual(['B1', 'A1'])
+  })
+
+  it('dá para corrigir uma mão lá atrás sem perder o que veio depois', async () => {
+    for (const side of ['A', 'B', 'A', 'B'] as const) await table.act('win_hand', side)
+    await table.act('call_raise', 'A')
+    await table.act('accept_raise')
+    await table.act('fix_hand', 'B', 3, undefined, 1)
+    expect(table.hands).toEqual(['B3', 'B1', 'A1', 'B1'])
+    expect(table.score).toEqual([1, 5])
+    // A mão em jogo continua valendo três.
+    expect(table.state.hand).toMatchObject({ number: 5, dealer: 0, stake: 3, raise_right: 'B' })
+  })
+
+  it('a mão que não aconteceu some da conta, e as cartas voltam uma cadeira', async () => {
+    for (const side of ['A', 'B', 'B'] as const) await table.act('win_hand', side)
+    await table.act('drop_hand', null, null, undefined, 2)
+    expect(table.hands).toEqual(['A1', 'B1'])
+    expect(table.score).toEqual([1, 1])
+    expect(table.dealer).toBe(2)
+    await table.act('drop_hand')
+    expect([table.score, table.dealer]).toEqual([[1, 0], 1])
+  })
+
+  it('a mão marcada para alguém tinha empatado, e o contrário', async () => {
+    await table.act('win_hand', 'A')
+    await table.act('fix_hand', null)
+    expect([table.score, table.hands, table.dealer]).toEqual([[0, 0], ['E'], 1])
+    await table.act('fix_hand', 'B', 1)
+    expect([table.score, table.hands, table.dealer]).toEqual([[0, 1], ['B1'], 1])
+  })
+
+  it('tirar um de três deixa duas mãos de 1; tirar os três apaga a mão', async () => {
     await table.act('set_stake', null, 3)
     await table.act('win_hand', 'A')
-    await table.act('amend_hand', 'A', 1)
+    await table.act('remove_point', 'A')
+    expect([table.score, table.hands, table.dealer]).toEqual([[2, 0], ['A2'], 2])
+    await table.act('remove_point', 'A')
+    expect([table.score, table.dealer]).toEqual([[1, 0], 1])
+    await table.act('remove_point', 'A')
+    expect([table.score, table.hands, table.dealer]).toEqual([[0, 0], [], 0])
+    await refusal(table.act('remove_point', 'A'))
+  })
+
+  it('o − tira da mão mais recente daquela dupla', async () => {
+    await table.act('win_hand', 'A')
+    await table.act('set_stake', null, 3)
+    await table.act('win_hand', 'A')
+    await table.act('win_hand', 'B')
+    await table.act('remove_point', 'A')
+    expect(table.hands).toEqual(['A1', 'A2', 'B1'])
+    expect(table.score).toEqual([3, 1])
+  })
+
+  it('corrigir pode criar ou desfazer a mão de onze, e pode encerrar a partida', async () => {
+    await table.startAt(10, 10)
+    await table.act('win_hand', 'A')
+    expect(table.state.hand).toMatchObject({ kind: 'eleven', eleven_side: 'A' })
+    await table.act('fix_hand', 'B', 1)
+    expect(table.state.hand).toMatchObject({ kind: 'eleven', eleven_side: 'B' })
+    await table.act('fix_hand', null)
+    expect(table.state.hand.kind).toBe('normal')
+    await table.act('fix_hand', 'B', 3)
+    expect(table.state).toMatchObject({ status: 'finished', winner: 'B', score_a: 10, score_b: 12 })
+  })
+
+  it('recusa valor impossível, correção sem mudança e mão que não existe', async () => {
+    await forbidden(table.act('fix_hand', 'A', 1), 'hand_closed')
+    await forbidden(table.act('drop_hand'), 'hand_closed')
+    await table.act('win_hand', 'A')
+    await forbidden(table.act('fix_hand', 'A', 1), 'nothing_to_change')
+    for (const value of [0, 13, null]) await refusal(table.act('fix_hand', 'A', value))
+    for (const hand of [0, 2, -1]) await forbidden(table.act('fix_hand', 'B', 1, undefined, hand), 'hand_closed')
     expect(table.score).toEqual([1, 0])
-    expect(table.dealer).toBe(1)
   })
 
-  it('só a última mão, e só para quem ganhou', async () => {
-    await forbidden(table.act('amend_hand', 'A', 3), 'hand_closed')
+  it('depois de um placar corrigido à mão, o que veio antes fica fechado', async () => {
     await table.act('win_hand', 'A')
-    await forbidden(table.act('amend_hand', 'B', 3), 'hand_closed')
-    await refusal(table.act('amend_hand', 'A', 13))
-    await refusal(table.act('amend_hand', 'A', 0))
-    await forbidden(table.act('amend_hand', 'A', 1), 'nothing_to_change')
-    // Começou a mão seguinte: a anterior está fechada.
-    await table.act('call_raise', 'B')
-    await forbidden(table.act('amend_hand', 'A', 3), 'hand_closed')
-  })
-
-  it('tirar o ponto marcado por engano devolve o mão e o pé', async () => {
-    await table.act('win_hand', 'A')
-    expect(table.dealer).toBe(1)
+    await table.act('set_score', null, null, [5, 5])
+    await forbidden(table.act('fix_hand', 'B', 1), 'hand_closed')
+    await forbidden(table.act('fix_hand', 'B', 1, undefined, 1), 'hand_closed')
+    // O − continua valendo, sem mexer na ordem.
     await table.act('remove_point', 'A')
-    expect(table.score).toEqual([0, 0])
-    expect(table.state.hand.number).toBe(1)
-    expect(table.dealer).toBe(0)
+    expect([table.score, table.dealer]).toEqual([[4, 5], 1])
     await table.act('win_hand', 'B')
-    expect(table.score).toEqual([0, 1])
-    expect(table.dealer).toBe(1)
-  })
-
-  it('tirar um de três deixa a mão valendo dois, sem mexer na ordem', async () => {
-    await table.act('set_stake', null, 3)
-    await table.act('win_hand', 'A')
-    await table.act('remove_point', 'A')
-    expect(table.score).toEqual([2, 0])
-    expect(table.dealer).toBe(1)
-    await table.act('remove_point', 'A')
-    await table.act('remove_point', 'A')
-    expect(table.score).toEqual([0, 0])
-    expect(table.dealer).toBe(0)
-  })
-
-  it('tirar ponto de uma mão antiga não mexe na ordem', async () => {
-    await table.act('win_hand', 'A')
-    await table.act('win_hand', 'B')
-    await table.act('remove_point', 'A')
-    expect(table.score).toEqual([0, 1])
+    await table.act('fix_hand', 'A', 3)
+    expect(table.score).toEqual([7, 5])
     expect(table.dealer).toBe(2)
   })
 
@@ -357,27 +447,31 @@ describe('mão e pé', () => {
 
 describe('desfazer', () => {
   it('volta um passo por vez até o começo, com tudo no lugar', async () => {
-    const snapshots = [{ score: table.score, hand: table.state.hand }]
+    const now = () => ({ score: table.score, hands: table.hands, hand: table.state.hand })
+    const snapshots = [now()]
     const steps: Parameters<Table['act']>[] = [
       ['win_hand', 'A'],
-      ['amend_hand', 'A', 2],
-      ['amend_hand', 'A', 3],
+      ['fix_hand', 'A', 2],
+      ['fix_hand', 'A', 3],
+      ['fix_hand', 'B', 3],
       ['trick', 'B'],
+      ['remove_point', 'B'],
       ['call_raise', 'B'],
       ['counter_raise'],
       ['fold_raise'],
       ['set_dealer', null, 0],
+      ['drop_hand', null, null, undefined, 1],
       ['set_score', null, null, [10, 11]],
       ['play_eleven'],
       ['trick', 'A'],
     ]
     for (const step of steps) {
       await table.act(...step)
-      snapshots.push({ score: table.score, hand: table.state.hand })
+      snapshots.push(now())
     }
     for (let index = steps.length - 1; index >= 0; index--) {
       await table.act('undo')
-      expect({ score: table.score, hand: table.state.hand }, `desfazendo ${steps[index][0]}`).toEqual(snapshots[index])
+      expect(now(), `desfazendo ${steps[index][0]}`).toEqual(snapshots[index])
     }
     expect(table.state.options.undo).toBe(false)
     await forbidden(table.act('undo'), 'nothing_to_undo')
@@ -394,12 +488,10 @@ describe('desfazer', () => {
   })
 
   it('depois de desfazer, a contagem de 1 em 1 continua de onde estava', async () => {
-    await table.act('win_hand', 'A')
-    await table.act('amend_hand', 'A', 2)
-    await table.act('amend_hand', 'A', 3)
+    await table.taps('A', 3)
     await table.act('undo')
-    expect(table.state.last_hand).toMatchObject({ side: 'A', value: 2 })
-    await table.act('amend_hand', 'A', 3)
+    expect(table.hands).toEqual(['A2'])
+    await table.act('fix_hand', 'A', 3)
     expect(table.score).toEqual([3, 0])
     expect(table.dealer).toBe(1)
   })
@@ -411,7 +503,7 @@ describe('encerramento', () => {
     await table.act('set_stake', null, 3)
     const { match, events } = await table.act('win_hand', 'A')
     // 10 + 3 passaria de 12: o placar para em 12.
-    expect(match).toMatchObject({ status: 'finished', winner: 'A', score_a: 12, score_b: 7, last_hand: null })
+    expect(match).toMatchObject({ status: 'finished', winner: 'A', score_a: 12, score_b: 7 })
     expect(match.finished_at).toBeTruthy()
     expect(events.map((event: { type: string }) => event.type)).toEqual(['hand_won', 'match_finished'])
     expect(events[0].points).toBe(3)
@@ -430,7 +522,8 @@ describe('encerramento', () => {
     await table.finish('A', 3)
     for (const [action, side, value] of [
       ['win_hand', 'B', null],
-      ['amend_hand', 'A', 1],
+      ['fix_hand', 'A', 1],
+      ['drop_hand', null, null],
       ['remove_point', 'A', null],
       ['undo', null, null],
       ['set_dealer', null, 1],

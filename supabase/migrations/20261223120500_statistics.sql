@@ -60,7 +60,18 @@ returns table (
   best_win_streak integer,
   worst_loss_streak integer,
   current_streak integer,
-  form text[]
+  form text[],
+  -- Daqui para baixo, a matéria-prima dos atributos da carta do jogador.
+  recent_matches integer,
+  recent_wins integer,
+  close_matches integer,
+  close_wins integer,
+  partners integer,
+  partner_rate numeric,
+  raises integer,
+  raises_won integer,
+  raises_faced integer,
+  raises_held integer
 )
 language sql
 stable
@@ -90,6 +101,41 @@ as $$
       max(case when s.won then s.length else -s.length end) filter (where s.recency = 1) as current
     from streaks s
     group by s.user_id
+  ),
+  -- Aproveitamento com cada parceiro. O +1/+2 evita 0% ou 100% por causa de uma partida só.
+  partnerships as (
+    select mine.user_id, count(*) as together, count(*) filter (where mine.won) as won
+    from ordered mine
+    join ordered partner
+      on partner.match_id = mine.match_id and partner.side = mine.side and partner.user_id <> mine.user_id
+    group by mine.user_id, partner.user_id
+  ),
+  partner_summary as (
+    select p.user_id, count(*)::integer as partners, round(avg((p.won + 1.0) / (p.together + 2.0)), 4) as rate
+    from partnerships p
+    group by p.user_id
+  ),
+  -- Pedidos de truco para cima, por dupla em cada partida, e quantos fizeram a outra correr.
+  calls as (
+    select e.match_id, e.side,
+      count(*) filter (where e.type = 'raise_called') as called,
+      count(*) filter (where e.type = 'raise_declined') as won
+    from public.match_events e
+    where e.match_id = any (p_match_ids) and e.undone_at is null
+      and e.type in ('raise_called', 'raise_declined')
+    group by e.match_id, e.side
+  ),
+  call_summary as (
+    select
+      o.user_id,
+      coalesce(sum(own.called), 0)::integer as called,
+      coalesce(sum(own.won), 0)::integer as won,
+      coalesce(sum(theirs.called), 0)::integer as faced,
+      coalesce(sum(theirs.called - theirs.won), 0)::integer as held
+    from ordered o
+    left join calls own on own.match_id = o.match_id and own.side = o.side
+    left join calls theirs on theirs.match_id = o.match_id and theirs.side <> o.side
+    group by o.user_id
   )
   select
     o.user_id,
@@ -102,9 +148,22 @@ as $$
     max(s.best_win),
     max(s.worst_loss),
     max(s.current),
-    array_agg(case when o.won then 'V' else 'D' end order by o.recency) filter (where o.recency <= 5)
+    array_agg(case when o.won then 'V' else 'D' end order by o.recency) filter (where o.recency <= 5),
+    count(*) filter (where o.recency <= 10)::integer,
+    count(*) filter (where o.recency <= 10 and o.won)::integer,
+    -- Partida apertada: quem perdeu fez pelo menos nove.
+    count(*) filter (where least(o.points_for, o.points_against) >= 9)::integer,
+    count(*) filter (where least(o.points_for, o.points_against) >= 9 and o.won)::integer,
+    max(p.partners),
+    max(p.rate),
+    max(c.called),
+    max(c.won),
+    max(c.faced),
+    max(c.held)
   from ordered o
   join streak_summary s on s.user_id = o.user_id
+  join partner_summary p on p.user_id = o.user_id
+  join call_summary c on c.user_id = o.user_id
   group by o.user_id;
 $$;
 
@@ -318,6 +377,19 @@ begin
         where mine.user_id = v_player.id and mine.match_id = any (v_ids)
         group by partner.user_id
       ) x),
+    -- O retrospecto entre quem consulta e o jogador, como rivais e como dupla.
+    'versus', case when v_player.id <> auth.uid() then (
+      select jsonb_build_object(
+        'against', jsonb_build_object(
+          'matches', count(*) filter (where mine.side <> theirs.side),
+          'wins', count(*) filter (where mine.side <> theirs.side and mine.won)),
+        'together', jsonb_build_object(
+          'matches', count(*) filter (where mine.side = theirs.side),
+          'wins', count(*) filter (where mine.side = theirs.side and mine.won)))
+      from public.player_match_results mine
+      join public.player_match_results theirs on theirs.match_id = mine.match_id
+      where mine.user_id = auth.uid() and theirs.user_id = v_player.id and mine.match_id = any (v_ids)
+    ) end,
     'results', private.match_results(v_ids, 120),
     'people', private.people_json(array(
       select distinct p.user_id from public.match_players p where p.match_id = any (v_ids)
@@ -333,7 +405,8 @@ grant execute on function
   private.my_group_ids(),
   private.visible_profile_ids(),
   private.can_access_topic(text),
-  private.can_write_group_photo(text)
+  private.can_write_group_photo(text),
+  private.can_clean_group_photo(text)
 to authenticated;
 
 revoke execute on function

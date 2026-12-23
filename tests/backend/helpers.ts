@@ -92,7 +92,7 @@ export async function newGroup(members: Player[], name = 'Truco de Sexta'): Prom
   return { id, slug, code, owner, members }
 }
 
-/** Uma mesa com placar. Guarda a versão que viu, como o aplicativo faz. */
+/** Uma partida com placar. Guarda a versão que viu, como o aplicativo faz. */
 export class Table {
   state!: Json
   events: Json[] = []
@@ -124,7 +124,7 @@ export class Table {
     return room
   }
 
-  async act(action: string, side: Side | null = null, value: number | null = null, scores?: [number, number]) {
+  async act(action: string, side: Side | null = null, value: number | null = null, scores?: [number, number], hand?: number) {
     const result = await call(this.scorer.client, 'match_action', {
       p_match_id: this.id,
       p_version: this.state.version,
@@ -133,9 +133,16 @@ export class Table {
       p_value: value,
       p_score_a: scores?.[0] ?? null,
       p_score_b: scores?.[1] ?? null,
+      p_hand: hand ?? null,
     })
     this.state = result.match
     return result
+  }
+
+  /** Toques seguidos na mesma dupla, como quem soma de 1 em 1. */
+  async taps(side: Side, count: number) {
+    await this.act('win_hand', side)
+    for (let value = 2; value <= count; value++) await this.act('fix_hand', side, value)
   }
 
   /** Leva o placar até o ponto de partida do cenário. */
@@ -146,6 +153,11 @@ export class Table {
 
   get score(): [number, number] {
     return [this.state.score_a, this.state.score_b]
+  }
+
+  /** As mãos já marcadas: A3 é uma mão de 3 da dupla A, E é um empate. */
+  get hands(): string[] {
+    return this.state.hands
   }
 
   /** Cadeira do pé (quem dá as cartas). */

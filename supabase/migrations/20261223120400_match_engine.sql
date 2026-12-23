@@ -12,13 +12,17 @@
 --   * o pé dá as cartas e joga por último, o mão fica à direita dele e abre a mão. A cada
 --     mão, as cartas passam para a direita.
 --
--- Regras da sala:
---   * quem abre a sala marca, as outras pessoas do grupo assistem ao vivo;
+-- Regras da partida no aplicativo:
+--   * quem cria a partida marca, as outras pessoas do grupo assistem ao vivo;
 --   * quem está jogando não entra em outra partida do mesmo grupo até a dele acabar.
 --
--- Marcar nunca trava a mesa. Quem prefere somar de 1 em 1 em vez de pedir truco usa
--- hand_won no primeiro toque e hand_amended nos seguintes: é a mesma mão valendo mais, e
--- por isso a ordem de mão e pé anda uma vez só.
+-- A partida é uma lista de mãos (matches.hands). Marcou, a mão fechou e a próxima já
+-- começou: ninguém precisa avisar. O número da mão, e com ele o mão e o pé, sai sempre
+-- dessa lista, então qualquer correção acerta a ordem junto. Quem marca é gente, e gente
+-- erra: dá para passar a mão para a outra dupla, mudar quanto ela valeu ou apagá-la.
+--
+-- Muita gente soma um truco de 1 em 1. Os toques seguidos aumentam a mesma mão (fix_hand),
+-- e a ordem anda uma vez só. Como nenhuma mão vale 2, dois pontos seguidos são duas mãos.
 --
 -- Toda mudança segue o mesmo caminho: trava a partida, confere permissão, estado e versão,
 -- aplica a regra, grava o evento de auditoria e transmite o novo estado.
@@ -122,6 +126,70 @@ as $$
 $$;
 
 -- ---------------------------------------------------------------------------
+-- A lista de mãos
+-- ---------------------------------------------------------------------------
+
+create function private.hand_text(p_side public.team_side, p_points integer)
+returns text
+language sql
+immutable
+set search_path = ''
+as $$
+  select case when p_side is null then 'E' else p_side::text || p_points end;
+$$;
+
+create function private.hand_side(p_hand text)
+returns public.team_side
+language sql
+immutable
+set search_path = ''
+as $$
+  select case left(p_hand, 1) when 'A' then 'A'::public.team_side when 'B' then 'B'::public.team_side end;
+$$;
+
+create function private.hand_points(p_hand text)
+returns integer
+language sql
+immutable
+set search_path = ''
+as $$
+  select case when left(p_hand, 1) in ('A', 'B') then substr(p_hand, 2)::integer else 0 end;
+$$;
+
+-- Quantas mãos foram jogadas. Uma mão vale 1, 3, 6, 9 ou 12; o que passa disso são mãos de
+-- 1 marcadas em seguida: 2 são duas mãos, 4 são um truco e mais uma.
+create function private.count_hands(p_hands text[])
+returns integer
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(sum(case
+    when h = '=' then 0
+    when h = 'E' then 1
+    when private.hand_points(h) < 3 then private.hand_points(h)
+    else 1 + private.hand_points(h) % 3
+  end), 0)::integer
+  from unnest(p_hands) as h;
+$$;
+
+-- A mão mais recente que ainda pode ser corrigida: de uma dupla ou, sem dupla, de qualquer
+-- uma. Antes de um placar corrigido à mão, nada mais se mexe.
+create function private.last_hand(p_hands text[], p_side public.team_side default null)
+returns integer
+language sql
+immutable
+set search_path = ''
+as $$
+  select max(h.position)::integer
+  from unnest(p_hands) with ordinality as h (hand, position)
+  where h.hand <> '='
+    and (p_side is null or private.hand_side(h.hand) = p_side)
+    and h.position > coalesce((
+      select max(b.position) from unnest(p_hands) with ordinality as b (hand, position) where b.hand = '='), 0);
+$$;
+
+-- ---------------------------------------------------------------------------
 -- Estado da partida
 -- ---------------------------------------------------------------------------
 
@@ -201,8 +269,7 @@ begin
 end;
 $$;
 
--- Fecha a mão: credita os pontos (o placar para em 12) e abre a próxima. É o único lugar
--- em que hand_number sobe, e portanto o único em que o mão e o pé trocam.
+-- Fecha a mão: credita os pontos (o placar para em 12) e já abre a próxima.
 create function private.close_hand(m public.matches, p_side public.team_side, p_points integer)
 returns public.matches
 language plpgsql
@@ -213,8 +280,39 @@ begin
   if p_side is not null then
     m := private.with_score(m, p_side, least(12, private.score_of(m, p_side) + p_points));
   end if;
-  m.hand_number := m.hand_number + 1;
+  m.hands := m.hands || private.hand_text(p_side, p_points);
+  m.hand_number := 1 + private.count_hands(m.hands);
   return private.reset_hand(m);
+end;
+$$;
+
+-- Troca uma mão já marcada por outra, ou por nenhuma, e acerta o placar e a ordem. A mão em
+-- jogo só recomeça se a correção criar ou desfizer uma mão de onze ou de ferro.
+create function private.rewrite_hand(m public.matches, p_position integer, p_hand text)
+returns public.matches
+language plpgsql
+stable
+set search_path = ''
+as $$
+declare
+  v_old text := m.hands[p_position];
+begin
+  if private.hand_side(v_old) is not null then
+    m := private.with_score(m, private.hand_side(v_old),
+      private.score_of(m, private.hand_side(v_old)) - private.hand_points(v_old));
+  end if;
+  if private.hand_side(p_hand) is not null then
+    m := private.with_score(m, private.hand_side(p_hand),
+      least(12, private.score_of(m, private.hand_side(p_hand)) + private.hand_points(p_hand)));
+  end if;
+  m.hands := m.hands[:p_position - 1]
+    || case when p_hand is null then '{}'::text[] else array[p_hand] end
+    || m.hands[p_position + 1:];
+  m.hand_number := 1 + private.count_hands(m.hands);
+  if private.kind_for_score(m.score_a, m.score_b) <> m.hand_kind then
+    m := private.reset_hand(m);
+  end if;
+  return m;
 end;
 $$;
 
@@ -227,7 +325,7 @@ as $$
   select jsonb_build_object(
     'A', m.score_a,
     'B', m.score_b,
-    'hand_number', m.hand_number,
+    'hands', to_jsonb(m.hands),
     'first_dealer', m.first_dealer,
     'hand_kind', m.hand_kind,
     'hand_stake', m.hand_stake,
@@ -248,7 +346,8 @@ as $$
 begin
   m.score_a := (p_state ->> 'A')::smallint;
   m.score_b := (p_state ->> 'B')::smallint;
-  m.hand_number := (p_state ->> 'hand_number')::integer;
+  m.hands := array(select jsonb_array_elements_text(p_state -> 'hands'));
+  m.hand_number := 1 + private.count_hands(m.hands);
   m.first_dealer := (p_state ->> 'first_dealer')::smallint;
   m.hand_kind := (p_state ->> 'hand_kind')::public.hand_kind;
   m.hand_stake := (p_state ->> 'hand_stake')::smallint;
@@ -275,27 +374,6 @@ as $$
   limit 1;
 $$;
 
--- Fechamento da última mão, enquanto nada aconteceu na mão seguinte. É o que permite
--- somar mais um ponto à mesma mão, ou tirar.
-create function private.open_hand_result(p_match_id uuid)
-returns public.match_events
-language sql
-stable
-security definer
-set search_path = ''
-as $$
-  select h.* from public.match_events h
-  where h.match_id = p_match_id and h.undoable and h.undone_at is null
-    and h.type in ('hand_won', 'raise_declined', 'eleven_folded')
-    and not exists (
-      select 1 from public.match_events later
-      where later.match_id = p_match_id and later.seq > h.seq
-        and later.undoable and later.undone_at is null
-        and later.type <> 'hand_amended')
-  order by h.seq desc
-  limit 1;
-$$;
-
 create function private.save_match(m public.matches)
 returns public.matches
 language plpgsql
@@ -312,6 +390,7 @@ begin
     score_a = m.score_a,
     score_b = m.score_b,
     winner = m.winner,
+    hands = m.hands,
     hand_number = m.hand_number,
     first_dealer = m.first_dealer,
     hand_kind = m.hand_kind,
@@ -354,7 +433,7 @@ as $$
     m.id, m.group_id,
     coalesce((select max(seq) from public.match_events where match_id = m.id), 0) + 1,
     p_type, p_actor, p_side, p_points, p_stake,
-    coalesce(p_hand_number, (p_before ->> 'hand_number')::integer, m.hand_number),
+    coalesce(p_hand_number, m.hand_number),
     m.score_a, m.score_b, coalesce(p_details, '{}'::jsonb), p_before is not null, p_before
   returning id;
 $$;
@@ -393,17 +472,12 @@ as $$
       'tricks', to_jsonb(m.hand_tricks),
       'raise_by', m.raise_by,
       'raise_to', m.raise_to,
+      'raise_right', m.raise_right,
       'eleven_side', case when m.hand_kind = 'eleven'
         then case when m.score_a = 11 then 'A' else 'B' end end,
       'eleven_accepted', m.eleven_accepted
     ),
-    'last_hand', (
-      select jsonb_build_object(
-        'number', h.hand_number,
-        'side', h.side,
-        'value', private.score_of(m, h.side) - (h.state_before ->> h.side::text)::integer)
-      from private.open_hand_result(m.id) h
-      where h.id is not null and m.status = 'in_progress'),
+    'hands', to_jsonb(m.hands),
     -- O que as regras permitem agora. A tela só obedece.
     'options', jsonb_build_object(
       'win_hand', m.status = 'in_progress' and m.raise_to is null,
@@ -445,7 +519,7 @@ as $$
   );
 $$;
 
--- Transmite para a sala (estado completo) e para o grupo (resumo), e devolve o mesmo
+-- Transmite para quem está na partida (estado completo) e para o grupo (resumo), e devolve o mesmo
 -- conteúdo para quem chamou.
 create function private.publish_match(m public.matches, p_event_ids bigint[])
 returns jsonb
@@ -570,7 +644,7 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Abrir a sala
+-- Criar a partida
 -- ---------------------------------------------------------------------------
 -- p_seats: as quatro pessoas na ordem em que estão sentadas, andando para a direita.
 --          1ª e 3ª formam uma dupla, 2ª e 4ª a outra. Não precisam estar online.
@@ -612,7 +686,7 @@ begin
   end if;
 
   if v_role = 'member' and not v_group.members_can_create_matches then
-    raise exception 'Neste grupo, só quem administra pode abrir partidas.' using errcode = '42501';
+    raise exception 'Neste grupo, só o líder e os admins criam partidas.' using errcode = '42501';
   end if;
   if char_length(v_name) > 40 then
     raise exception 'O nome da partida pode ter até 40 caracteres.' using errcode = 'P0001';
@@ -622,14 +696,14 @@ begin
   end if;
 
   if cardinality(p_seats) is distinct from 4 or array_position(p_seats, null) is not null then
-    raise exception 'Escolha as quatro pessoas da mesa.' using errcode = 'P0001', hint = 'incomplete_teams';
+    raise exception 'Escolha as quatro pessoas que vão jogar.' using errcode = 'P0001', hint = 'incomplete_teams';
   end if;
   if (select count(distinct p) from unnest(p_seats) as p) <> 4 then
     raise exception 'Uma pessoa não pode ocupar dois lugares na mesma partida.'
       using errcode = 'P0001', hint = 'duplicate_player';
   end if;
   if exists (select 1 from unnest(p_seats) as p where private.member_role(p_group_id, p) is null) then
-    raise exception 'Todo mundo na mesa precisa fazer parte do grupo.'
+    raise exception 'As quatro pessoas precisam fazer parte do grupo.'
       using errcode = 'P0001', hint = 'not_a_member';
   end if;
   perform private.assert_nobody_is_playing(p_group_id, p_seats);
@@ -670,9 +744,11 @@ $$;
 -- Marcar pontos
 -- ---------------------------------------------------------------------------
 -- p_action:
---   win_hand       p_side ganhou a mão, pelo valor atual. Fecha a mão e passa as cartas
---   amend_hand     a última mão, de p_side, na verdade valeu p_value. Não passa as cartas
---   remove_point   tira 1 ponto de p_side. Se zera a última mão, ela deixa de contar
+--   win_hand       p_side ganhou a mão, pelo valor atual. Já abre a próxima
+--   fix_hand       a mão p_hand (nulo: a última) foi de p_side valendo p_value, ou empatou se
+--                  p_side é nulo. Serve para o ponto na dupla errada e para somar de 1 em 1
+--   drop_hand      a mão p_hand (nulo: a última) não aconteceu
+--   remove_point   tira 1 ponto da mão mais recente de p_side. Zerou, ela deixa de contar
 --   tie_hand       as três rodadas empataram
 --   trick          rodada para p_side (nulo: empate)
 --   call_raise     p_side pediu truco, seis, nove ou doze
@@ -693,7 +769,8 @@ create function public.match_action(
   p_side public.team_side default null,
   p_value integer default null,
   p_score_a integer default null,
-  p_score_b integer default null
+  p_score_b integer default null,
+  p_hand integer default null
 )
 returns jsonb
 language plpgsql
@@ -706,7 +783,6 @@ declare
   m public.matches := private.lock_match(p_match_id, v_uid);
   v_before jsonb := private.match_snapshot(m);
   v_last public.match_events := private.last_move(p_match_id);
-  v_hand public.match_events := private.open_hand_result(p_match_id);
   v_responder public.team_side := private.other_side(m.raise_by);
   v_eleven_side public.team_side := case
     when m.hand_kind <> 'eleven' then null when m.score_a = 11 then 'A' else 'B' end;
@@ -715,12 +791,11 @@ declare
   v_points integer;
   v_stake integer;
   v_details jsonb := '{}'::jsonb;
-  v_hand_number integer;
-  v_hand_base integer;
-  v_hand_value integer;
+  v_hand_number integer := m.hand_number;
+  v_position integer;
+  v_hand text;
   v_tricks text[];
   v_outcome text;
-  v_score integer;
   v_events bigint[] := '{}';
 begin
   perform private.assert_live(m);
@@ -733,7 +808,7 @@ begin
       using errcode = 'PT409', hint = 'version_conflict';
   end if;
 
-  if p_action in ('win_hand', 'amend_hand', 'remove_point', 'call_raise') and p_side is null then
+  if p_action in ('win_hand', 'remove_point', 'call_raise') and p_side is null then
     raise exception 'Escolha a dupla.' using errcode = 'P0001';
   end if;
   -- Com um pedido no ar, falta saber se aceitaram: disso depende quanto a mão vale.
@@ -754,10 +829,17 @@ begin
       using errcode = 'P0001', hint = 'raise_forbidden';
   end if;
 
-  -- Quanto valeu a última mão, para quem ganhou.
-  if v_hand.id is not null then
-    v_hand_base := (v_hand.state_before ->> v_hand.side::text)::integer;
-    v_hand_value := private.score_of(m, v_hand.side) - v_hand_base;
+  -- Qual mão da lista muda.
+  if p_action in ('fix_hand', 'drop_hand', 'remove_point') then
+    v_position := private.last_hand(m.hands, case when p_action = 'remove_point' then p_side end);
+    if p_action <> 'remove_point' then
+      if v_position is null or p_hand < 1 or p_hand > v_position
+        or m.hands[p_hand] = '=' or '=' = any (m.hands[p_hand + 1:]) then
+        raise exception 'Essa mão não pode mais ser corrigida.' using errcode = 'P0001', hint = 'hand_closed';
+      end if;
+      v_position := coalesce(p_hand, v_position);
+    end if;
+    v_hand := m.hands[v_position];
   end if;
 
   case p_action
@@ -774,53 +856,46 @@ begin
       v_details := jsonb_build_object('kind', m.hand_kind, 'tricks', to_jsonb(m.hand_tricks));
       m := private.close_hand(m, p_side, v_points);
 
-    when 'amend_hand' then
-      if v_hand.side is distinct from p_side then
-        raise exception 'Essa mão já passou. Marque como uma mão nova.' using errcode = 'P0001', hint = 'hand_closed';
-      elsif p_value is null or p_value not between 1 and 12 then
+    when 'fix_hand' then
+      if p_side is not null and (p_value is null or p_value not between 1 and 12) then
         raise exception 'Uma mão vale de 1 a 12.' using errcode = 'P0001';
+      elsif private.hand_text(p_side, p_value) = v_hand then
+        raise exception 'A mão já está assim.' using errcode = 'P0001', hint = 'nothing_to_change';
       end if;
-      v_score := least(12, v_hand_base + p_value);
-      if v_score = private.score_of(m, p_side) then
-        raise exception 'A mão já está com esse valor.' using errcode = 'P0001', hint = 'nothing_to_change';
-      end if;
-      v_type := 'hand_amended';
-      v_points := v_score - private.score_of(m, p_side);
-      v_details := jsonb_build_object('value', v_score - v_hand_base);
-      v_hand_number := v_hand.hand_number;
-      m := private.reset_hand(private.with_score(m, p_side, v_score));
+      v_type := 'hand_fixed';
+      v_points := case when p_side is null then 0 else p_value end;
+      v_hand_number := 1 + private.count_hands(m.hands[:v_position - 1]);
+      v_details := jsonb_build_object(
+        'position', v_position, 'from', v_hand, 'to', private.hand_text(p_side, p_value));
+      m := private.rewrite_hand(m, v_position, private.hand_text(p_side, p_value));
+
+    when 'drop_hand' then
+      v_type := 'hand_fixed';
+      v_side := private.hand_side(v_hand);
+      v_points := 0;
+      v_hand_number := 1 + private.count_hands(m.hands[:v_position - 1]);
+      v_details := jsonb_build_object('position', v_position, 'from', v_hand, 'to', null);
+      m := private.rewrite_hand(m, v_position, null);
 
     when 'remove_point' then
-      v_score := private.score_of(m, p_side) - 1;
-      if v_score < 0 then
+      if private.score_of(m, p_side) = 0 then
         raise exception 'Essa dupla já está com zero.' using errcode = 'P0001';
       end if;
-      if v_hand.side is distinct from p_side then
+      if v_position is null then
+        -- O ponto veio de um placar corrigido à mão: não pertence a mão nenhuma.
         v_type := 'point_removed';
         v_points := -1;
-        m := private.with_score(m, p_side, v_score);
+        m := private.with_score(m, p_side, private.score_of(m, p_side) - 1);
         if private.kind_for_score(m.score_a, m.score_b) <> m.hand_kind then
           m := private.reset_hand(m);
         end if;
-      elsif v_hand_value > 1 then
-        v_type := 'hand_amended';
-        v_points := -1;
-        v_details := jsonb_build_object('value', v_hand_value - 1);
-        v_hand_number := v_hand.hand_number;
-        m := private.reset_hand(private.with_score(m, p_side, v_score));
       else
-        -- Era o único ponto da última mão: ela não aconteceu, e o mão e o pé voltam junto.
-        v_type := 'undone';
-        v_points := v_hand_value;
-        v_details := jsonb_build_object('seq', v_hand.seq, 'type', v_hand.type);
-        v_before := null;
-        m := private.match_restore(m, v_hand.state_before);
-        with undone as (
-          update public.match_events set undone_at = now(), undone_by = v_uid
-          where match_id = m.id and undoable and undone_at is null and seq >= v_hand.seq
-          returning id
-        )
-        select array_agg(id) into v_events from undone;
+        v_type := 'hand_fixed';
+        v_points := private.hand_points(v_hand) - 1;
+        v_hand_number := 1 + private.count_hands(m.hands[:v_position - 1]);
+        v_details := jsonb_build_object('position', v_position, 'from', v_hand,
+          'to', case when v_points > 0 then private.hand_text(p_side, v_points) end);
+        m := private.rewrite_hand(m, v_position, v_details ->> 'to');
       end if;
 
     when 'tie_hand' then
@@ -945,6 +1020,7 @@ begin
       v_details := jsonb_build_object('from', jsonb_build_object('A', m.score_a, 'B', m.score_b));
       m.score_a := p_score_a;
       m.score_b := p_score_b;
+      m.hands := m.hands || '='::text;
       if private.kind_for_score(m.score_a, m.score_b) <> m.hand_kind then
         m := private.reset_hand(m);
       end if;
@@ -1047,7 +1123,7 @@ begin
 end;
 $$;
 
--- Se o celular de quem marcava caiu, a mesa não para: quem está jogando, quem abriu a sala
+-- Se o celular de quem marcava caiu, o jogo não para: quem está jogando, quem criou a partida
 -- ou quem administra o grupo assume. Com a pessoa online, ninguém interfere.
 create function public.claim_scoring(p_match_id uuid)
 returns jsonb
@@ -1064,7 +1140,7 @@ begin
   if m.scorer_id <> v_uid then
     if not (private.plays_in(m.id, v_uid) or m.leader_id = v_uid
             or private.is_group_admin(m.group_id, v_uid)) then
-      raise exception 'Só quem está na mesa pode assumir a marcação.' using errcode = '42501';
+      raise exception 'Só quem está jogando pode assumir a marcação.' using errcode = '42501';
     end if;
     if private.member_role(m.group_id, m.scorer_id) is not null and private.is_online(m.scorer_id) then
       raise exception '% ainda está com o placar aberto. Peça para passar a marcação.',
@@ -1076,8 +1152,8 @@ begin
 end;
 $$;
 
--- Quem saiu do grupo enquanto marcava uma mesa em que não jogava devolve o placar para
--- quem abriu a sala. Jogadores e quem abriu não conseguem sair no meio da partida.
+-- Quem saiu do grupo enquanto marcava uma partida em que não jogava devolve o placar para
+-- quem a criou. Jogadores e quem criou não conseguem sair no meio da partida.
 create function private.release_scoring(p_group_id uuid, p_user_id uuid)
 returns void
 language plpgsql
@@ -1116,10 +1192,10 @@ declare
 begin
   perform private.assert_live(m);
   -- Partida esquecida prende quem estava jogando. Depois de duas horas parada, qualquer
-  -- pessoa da mesa pode encerrar.
+  -- pessoa que está jogando pode encerrar.
   if not (m.leader_id = v_uid or m.scorer_id = v_uid or private.is_group_admin(m.group_id, v_uid)
           or (private.plays_in(m.id, v_uid) and m.updated_at < now() - interval '2 hours')) then
-    raise exception 'Só quem abriu a sala ou administra o grupo pode cancelar a partida.' using errcode = '42501';
+    raise exception 'Só quem criou a partida, o líder ou um admin do grupo pode cancelar.' using errcode = '42501';
   end if;
 
   m.status := 'cancelled';
@@ -1169,7 +1245,7 @@ begin
   m := private.lock_match(p_match_id, v_uid);
 
   if not private.is_group_admin(m.group_id, v_uid) then
-    raise exception 'Só quem administra o grupo pode corrigir uma partida encerrada.' using errcode = '42501';
+    raise exception 'Só o líder ou um admin do grupo pode corrigir uma partida encerrada.' using errcode = '42501';
   end if;
   if m.status <> 'finished' then
     raise exception 'Só dá para corrigir partidas encerradas.' using errcode = 'P0001';
@@ -1230,7 +1306,7 @@ end;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Entrar na sala
+-- Abrir uma partida
 -- ---------------------------------------------------------------------------
 
 create function public.get_match(p_match_id uuid)
@@ -1277,12 +1353,13 @@ grant execute on function
   private.my_group_ids(),
   private.visible_profile_ids(),
   private.can_access_topic(text),
-  private.can_write_group_photo(text)
+  private.can_write_group_photo(text),
+  private.can_clean_group_photo(text)
 to authenticated;
 
 revoke execute on function
   public.create_match(uuid, uuid[], text, integer, uuid),
-  public.match_action(uuid, integer, text, public.team_side, integer, integer, integer),
+  public.match_action(uuid, integer, text, public.team_side, integer, integer, integer, integer),
   public.pass_scoring(uuid, uuid),
   public.claim_scoring(uuid),
   public.cancel_match(uuid, text),
@@ -1292,7 +1369,7 @@ from public, anon, authenticated;
 
 grant execute on function
   public.create_match(uuid, uuid[], text, integer, uuid),
-  public.match_action(uuid, integer, text, public.team_side, integer, integer, integer),
+  public.match_action(uuid, integer, text, public.team_side, integer, integer, integer, integer),
   public.pass_scoring(uuid, uuid),
   public.claim_scoring(uuid),
   public.cancel_match(uuid, text),
