@@ -64,7 +64,7 @@ permissões. Na primeira vez, instale o navegador com `npx playwright install ch
 ## Como está organizado
 
 ```
-src/app            rotas: (entrada) login e cadastro, (app) o que precisa de conta
+src/app            rotas: (entrada) login e cadastro, (app) o que precisa de conta, api o que a Vercel chama
 src/components     telas e peças: match, group, stats, charts, profile, avatar, ui
 src/lib/match      regras no navegador, linha do tempo e a fila de jogadas da sala
 src/lib/live       canais em tempo real: placares e presença
@@ -93,6 +93,11 @@ só uma anotação no banco (`private.erased_matches`) de quem apagou e qual era
 
 **Login sem e-mail.** A pessoa entra com login e senha, e a turma vê só o apelido e a @tag. O Supabase
 Auth guarda apenas o hash da senha. Como não há e-mail, não existe recuperação de senha automática.
+
+**O banco gratuito não dorme.** No plano gratuito, o Supabase pausa o projeto que passa uma semana quase
+sem uso, e o aplicativo para junto. O `vercel.json` agenda um pedido a cada três horas para
+`/api/banco-ativo`, que faz uma consulta de verdade no banco. Cada chamada aparece no painel da Vercel, em
+Observability, Schedules.
 
 **Truco Paulista.** Mão de 1, truco 3, seis, nove e doze; mão de onze com a decisão de jogar ou correr;
 mão de ferro no onze a onze; empates de rodada resolvidos pela regra (quem fez a primeira leva).

@@ -1,4 +1,11 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "regions": ["gru1"]
+  "regions": ["gru1"],
+  "schedules": {
+    "banco-ativo": {
+      "schedule": "20 */3 * * *",
+      "path": "/api/banco-ativo",
+      "requestMethod": "GET"
+    }
+  }
 }
